@@ -1,0 +1,83 @@
+import 'package:json_annotation/json_annotation.dart';
+
+part 'wallet_models.g.dart';
+
+@JsonSerializable()
+class WalletTransaction {
+  const WalletTransaction({
+    required this.id,
+    required this.journalId,
+    required this.reference,
+    required this.type,
+    required this.amountKobo,
+    required this.direction,
+    required this.createdAt,
+    this.tripId,
+    this.description,
+  });
+
+  final String id;
+  final String journalId;
+  final String reference;
+  final String type;
+  final String? tripId;
+  final String? description;
+  final int amountKobo;
+  final String direction;
+  final DateTime createdAt;
+
+  factory WalletTransaction.fromJson(Map<String, dynamic> json) =>
+      _$WalletTransactionFromJson(json);
+  Map<String, dynamic> toJson() => _$WalletTransactionToJson(this);
+}
+
+@JsonSerializable()
+class WalletSummary {
+  const WalletSummary({
+    required this.accountId,
+    required this.accountType,
+    required this.balanceKobo,
+    required this.minOnlineBalanceKobo,
+    required this.canGoOnlineByWallet,
+    required this.appFeePerRideKobo,
+    this.todayWalletEarningsKobo,
+    this.weekWalletEarningsKobo,
+    this.todayCashFeeDeductionsCount,
+    this.transactions = const [],
+  });
+
+  final String accountId;
+  final String accountType;
+  final int balanceKobo;
+  final int minOnlineBalanceKobo;
+  final bool canGoOnlineByWallet;
+  final int appFeePerRideKobo;
+  final int? todayWalletEarningsKobo;
+  final int? weekWalletEarningsKobo;
+  final int? todayCashFeeDeductionsCount;
+  final List<WalletTransaction> transactions;
+
+  factory WalletSummary.fromJson(Map<String, dynamic> json) => _$WalletSummaryFromJson(json);
+  Map<String, dynamic> toJson() => _$WalletSummaryToJson(this);
+}
+
+@JsonSerializable()
+class TopUpInitResponse {
+  const TopUpInitResponse({
+    required this.reference,
+    required this.amountKobo,
+    required this.provider,
+    required this.authorizationUrl,
+    this.accessCode,
+  });
+
+  final String reference;
+  final int amountKobo;
+  final String provider;
+  final String authorizationUrl;
+  final String? accessCode;
+
+  factory TopUpInitResponse.fromJson(Map<String, dynamic> json) =>
+      _$TopUpInitResponseFromJson(json);
+  Map<String, dynamic> toJson() => _$TopUpInitResponseToJson(this);
+}
