@@ -36,7 +36,7 @@ class FudCampusMap extends StatefulWidget {
   });
 
   /// Federal University Dutse (Ibrahim Aliyu Bypass, Jigawa State)
-  static const LatLng fudCampusCenter = LatLng(11.7104, 9.3826);
+  static const LatLng fudCampusCenter = LatLng(11.7070, 9.3670);
 
   final LatLng initialCenter;
   final double initialZoom;
@@ -203,7 +203,8 @@ class _FudCampusMapState extends State<FudCampusMap> {
       for (final dz in widget.demandZones.where((d) => d.demandLevel != 'NORMAL'))
         CircleMarker(
           point: LatLng(dz.lat, dz.lng),
-          radius: dz.demandLevel == 'HIGH' ? 54 : 38,
+          radius: dz.demandLevel == 'HIGH' ? 160 : 110,
+          useRadiusInMeter: true,
           color: (dz.demandLevel == 'HIGH' ? FudColors.accent : FudColors.warning)
               .withValues(alpha: 0.28),
           borderStrokeWidth: 1.5,
@@ -240,7 +241,7 @@ class _FudCampusMapState extends State<FudCampusMap> {
                       ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
                       : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'ng.edu.fud.bike',
-                  maxNativeZoom: _layerStyle == CampusMapLayerStyle.satellite ? 19 : 19,
+                  maxNativeZoom: _layerStyle == CampusMapLayerStyle.satellite ? 18 : 19,
                   maxZoom: 20,
                 ),
               if (circles.isNotEmpty) CircleLayer(circles: circles),

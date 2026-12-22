@@ -32,7 +32,7 @@ abstract final class FudColors {
   static const Color warningContainer = Color(0xFFFFEDE4);
   static const Color onWarningContainer = Color(0xFF301400);
 
-  static const Color danger = Color(0xFFD64545);
+  static const Color danger = Color(0xFFC63333);
   static const Color onDanger = Color(0xFFFFFFFF);
   static const Color dangerContainer = Color(0xFFFFEDEB);
   static const Color onDangerContainer = Color(0xFF410005);

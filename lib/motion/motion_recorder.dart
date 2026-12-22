@@ -3,7 +3,7 @@ import 'dart:math';
 import 'motion_sample.dart';
 
 typedef MotionBatchUploader = Future<void> Function(List<MotionSample> batch);
-typedef RealtimeMotionEmitter = void Function(MotionSample sample);
+typedef RealtimeMotionEmitter = bool Function(MotionSample sample);
 
 /// High-accuracy movement recorder for FUD Campus Bike.
 /// - Computes exact Haversine distance delta between consecutive samples
@@ -108,12 +108,17 @@ class MotionRecorder {
 
     _lastRecorded = enriched;
     _trail.add(enriched);
-    if (_pendingQueue.length >= maxQueueSize) {
-      _pendingQueue.removeFirst();
-    }
-    _pendingQueue.addLast(enriched);
 
-    realtimeEmitter?.call(enriched);
+    // Emit live over Socket.IO when connected; only buffer for REST batch catch-up when offline
+    // to prevent duplicate telemetry inserts into motion_telemetry_logs.
+    final emittedLive = realtimeEmitter?.call(enriched) ?? false;
+    if (!emittedLive) {
+      if (_pendingQueue.length >= maxQueueSize) {
+        _pendingQueue.removeFirst();
+      }
+      _pendingQueue.addLast(enriched);
+    }
+
     return enriched;
   }
 

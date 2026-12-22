@@ -101,6 +101,7 @@ class FudSocketClient {
       'trip:started',
       'trip:completed',
       'trip:cancelled',
+      'trip:no_bikers_available',
     ]) {
       socket.on(eventName, (data) {
         if (data is Map) {
@@ -140,9 +141,10 @@ class FudSocketClient {
     socket.connect();
   }
 
-  void emitLocationUpdate(MotionSample sample) {
-    if (!isConnected) return;
+  bool emitLocationUpdate(MotionSample sample) {
+    if (!isConnected) return false;
     _socket?.emit('location:update', sample.toJson());
+    return true;
   }
 
   void _scheduleReconnect() {

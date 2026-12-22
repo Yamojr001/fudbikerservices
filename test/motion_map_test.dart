@@ -82,6 +82,44 @@ void main() {
       expect(uploaded.length, 2);
       expect(recorder.recordedTrail.length, 2);
     });
+
+    test('skips REST queue when Socket.IO emits live, preventing duplicate telemetry rows', () {
+      var socketOnline = true;
+      final liveEmitted = <MotionSample>[];
+
+      final recorder = MotionRecorder(
+        uploader: (_) async {},
+        realtimeEmitter: (sample) {
+          if (!socketOnline) return false;
+          liveEmitted.add(sample);
+          return true;
+        },
+      );
+
+      final t0 = DateTime.utc(2026, 12, 22, 6, 0, 0);
+      recorder.ingestRawReading(
+        latitude: 11.7070,
+        longitude: 9.3670,
+        accuracyMeters: 5.0,
+        speedMps: 4.0,
+        headingDeg: 90.0,
+        recordedAt: t0,
+      );
+      expect(liveEmitted.length, 1);
+      expect(recorder.pendingCount, 0);
+
+      socketOnline = false;
+      recorder.ingestRawReading(
+        latitude: 11.7080,
+        longitude: 9.3670,
+        accuracyMeters: 5.0,
+        speedMps: 5.0,
+        headingDeg: 0.0,
+        recordedAt: t0.add(const Duration(seconds: 6)),
+      );
+      expect(liveEmitted.length, 1);
+      expect(recorder.pendingCount, 1);
+    });
   });
 
   group('FudCampusMap widget', () {
@@ -99,11 +137,11 @@ void main() {
                   zoneId: 'z_comp',
                   name: 'Faculty of Computing',
                   category: 'FACULTY',
-                  lat: 11.7104,
-                  lng: 9.3826,
+                  lat: 11.7070,
+                  lng: 9.3670,
                 ),
               ],
-              motionTrail: const [LatLng(11.7104, 9.3826), LatLng(11.7131, 9.3852)],
+              motionTrail: const [LatLng(11.7070, 9.3670), LatLng(11.7096, 9.3694)],
               onPlaceSelected: (place) => tapped = place,
             ),
           ),
