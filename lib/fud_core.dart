@@ -1,6 +1,9 @@
+export 'api/fud_api_client.dart';
+export 'api/token_storage.dart';
 export 'config/app_config.dart';
 export 'models/models.dart';
 export 'motion/motion_sample.dart';
+export 'realtime/fud_socket_client.dart';
 export 'theme/fud_colors.dart';
 export 'theme/fud_theme.dart';
 export 'utils/naira_formatter.dart';

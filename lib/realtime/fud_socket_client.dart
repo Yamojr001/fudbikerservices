@@ -1,0 +1,177 @@
+import 'dart:async';
+import 'dart:math';
+import 'package:socket_io_client/socket_io_client.dart' as io;
+import '../api/token_storage.dart';
+import '../config/app_config.dart';
+import '../models/models.dart';
+import '../motion/motion_sample.dart';
+
+enum SocketConnectionStatus {
+  disconnected,
+  connecting,
+  connected,
+  reconnecting,
+}
+
+/// Manages the authenticated Socket.IO `/realtime` connection with growing
+/// exponential backoff reconnect for flaky campus mobile data.
+class FudSocketClient {
+  FudSocketClient({
+    required this.config,
+    required this.tokenStorage,
+  });
+
+  final AppConfig config;
+  final TokenStorage tokenStorage;
+
+  io.Socket? _socket;
+  Timer? _reconnectTimer;
+  int _reconnectAttempt = 0;
+  bool _manualDisconnect = false;
+
+  final _statusController = StreamController<SocketConnectionStatus>.broadcast();
+  final _tripEventController = StreamController<Map<String, dynamic>>.broadcast();
+  final _bikerLocationController = StreamController<LiveBikerLocation>.broadcast();
+  final _tripOfferController = StreamController<IncomingTripOffer>.broadcast();
+  final _suspendedController = StreamController<String>.broadcast();
+
+  Stream<SocketConnectionStatus> get statusStream => _statusController.stream;
+  Stream<Map<String, dynamic>> get tripEventStream => _tripEventController.stream;
+  Stream<LiveBikerLocation> get bikerLocationStream => _bikerLocationController.stream;
+  Stream<IncomingTripOffer> get tripOfferStream => _tripOfferController.stream;
+  Stream<String> get suspendedStream => _suspendedController.stream;
+
+  bool get isConnected => _socket?.connected == true;
+
+  /// Computes bounded exponential backoff delay (1s, 2s, 4s, 8s, 16s, max 30s).
+  static Duration backoffDelayForAttempt(int attempt) {
+    final clamped = attempt.clamp(0, 5);
+    final seconds = min(30, pow(2, clamped).toInt());
+    return Duration(seconds: seconds);
+  }
+
+  Future<void> connect() async {
+    _manualDisconnect = false;
+    _reconnectTimer?.cancel();
+
+    final tokens = await tokenStorage.readTokens();
+    if (tokens == null) {
+      _statusController.add(SocketConnectionStatus.disconnected);
+      return;
+    }
+
+    _statusController.add(
+      _reconnectAttempt == 0
+          ? SocketConnectionStatus.connecting
+          : SocketConnectionStatus.reconnecting,
+    );
+
+    _socket?.dispose();
+    final socket = io.io(
+      '${config.socketUrl}/realtime',
+      io.OptionBuilder()
+          .setTransports(['websocket'])
+          .disableAutoConnect()
+          .disableReconnection() // Handled explicitly with fresh token + exponential backoff
+          .setAuth({'token': tokens.accessToken})
+          .build(),
+    );
+
+    socket.onConnect((_) {
+      _reconnectAttempt = 0;
+      _statusController.add(SocketConnectionStatus.connected);
+    });
+
+    socket.onDisconnect((_) {
+      _statusController.add(SocketConnectionStatus.disconnected);
+      if (!_manualDisconnect) {
+        _scheduleReconnect();
+      }
+    });
+
+    socket.onConnectError((_) {
+      if (!_manualDisconnect) {
+        _scheduleReconnect();
+      }
+    });
+
+    for (final eventName in const [
+      'trip:assigned',
+      'trip:updated',
+      'trip:started',
+      'trip:completed',
+      'trip:cancelled',
+    ]) {
+      socket.on(eventName, (data) {
+        if (data is Map) {
+          _tripEventController.add({
+            'event': eventName,
+            ...Map<String, dynamic>.from(data),
+          });
+        }
+      });
+    }
+
+    socket.on('trip:biker_location', (data) {
+      if (data is Map) {
+        _bikerLocationController.add(
+          LiveBikerLocation.fromJson(Map<String, dynamic>.from(data)),
+        );
+      }
+    });
+
+    socket.on('trip:offer', (data) {
+      if (data is Map) {
+        _tripOfferController.add(
+          IncomingTripOffer.fromJson(Map<String, dynamic>.from(data)),
+        );
+      }
+    });
+
+    socket.on('account:suspended', (data) {
+      final reason = (data is Map ? data['reason']?.toString() : null) ??
+          'Account suspended by FUD Security';
+      _manualDisconnect = true;
+      _suspendedController.add(reason);
+      disconnect();
+    });
+
+    _socket = socket;
+    socket.connect();
+  }
+
+  void emitLocationUpdate(MotionSample sample) {
+    if (!isConnected) return;
+    _socket?.emit('location:update', sample.toJson());
+  }
+
+  void _scheduleReconnect() {
+    _reconnectTimer?.cancel();
+    final delay = backoffDelayForAttempt(_reconnectAttempt);
+    _reconnectAttempt += 1;
+    _statusController.add(SocketConnectionStatus.reconnecting);
+    _reconnectTimer = Timer(delay, () {
+      if (!_manualDisconnect) {
+        connect();
+      }
+    });
+  }
+
+  void disconnect() {
+    _manualDisconnect = true;
+    _reconnectTimer?.cancel();
+    _socket?.disconnect();
+    _socket?.dispose();
+    _socket = null;
+    _statusController.add(SocketConnectionStatus.disconnected);
+  }
+
+  void dispose() {
+    disconnect();
+    _statusController.close();
+    _tripEventController.close();
+    _bikerLocationController.close();
+    _tripOfferController.close();
+    _suspendedController.close();
+  }
+}
