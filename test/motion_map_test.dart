@@ -1,0 +1,124 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fud_core/fud_core.dart';
+import 'package:latlong2/latlong.dart';
+
+void main() {
+  group('MotionRecorder', () {
+    test('records every movement, rejects noisy spikes, and retries offline queue on flush', () async {
+      final uploaded = <MotionSample>[];
+      var failNextUpload = true;
+
+      final recorder = MotionRecorder(
+        uploader: (batch) async {
+          if (failNextUpload) {
+            throw Exception('Campus 3G offline');
+          }
+          uploaded.addAll(batch);
+        },
+      );
+
+      final t0 = DateTime.utc(2026, 12, 22, 6, 0, 0);
+
+      // Noisy reading (> 25m accuracy) must be rejected
+      final noisy = recorder.ingestRawReading(
+        latitude: 11.7104,
+        longitude: 9.3826,
+        accuracyMeters: 45.0,
+        speedMps: 5.0,
+        headingDeg: 45.0,
+        recordedAt: t0,
+      );
+      expect(noisy, isNull);
+      expect(recorder.pendingCount, 0);
+
+      // 1st valid sample accepted
+      final p1 = recorder.ingestRawReading(
+        latitude: 11.7104,
+        longitude: 9.3826,
+        accuracyMeters: 5.0,
+        speedMps: 0.0,
+        headingDeg: 0.0,
+        recordedAt: t0,
+      );
+      expect(p1, isNotNull);
+
+      // Stationary reading 3s later (< 15s throttle) skipped to save battery
+      final stationaryTooSoon = recorder.ingestRawReading(
+        latitude: 11.7104005,
+        longitude: 9.3826005,
+        accuracyMeters: 5.0,
+        speedMps: 0.1,
+        headingDeg: 0.0,
+        recordedAt: t0.add(const Duration(seconds: 3)),
+      );
+      expect(stationaryTooSoon, isNull);
+
+      // Significant movement (~111m north) recorded immediately with Haversine delta
+      final p2 = recorder.ingestRawReading(
+        latitude: 11.7114,
+        longitude: 9.3826,
+        accuracyMeters: 4.5,
+        speedMps: 6.5,
+        headingDeg: 0.0,
+        recordedAt: t0.add(const Duration(seconds: 6)),
+        tripId: 'trip_42',
+      );
+      expect(p2, isNotNull);
+      expect(p2!.motionState, MotionState.moving);
+      expect(p2.distanceDeltaMeters, greaterThan(105));
+      expect(recorder.pendingCount, 2);
+
+      // Offline flush keeps samples safely in queue
+      final failedCount = await recorder.flush();
+      expect(failedCount, 0);
+      expect(recorder.pendingCount, 2);
+
+      // Retry flush succeeds when network recovers
+      failNextUpload = false;
+      final sentCount = await recorder.flush();
+      expect(sentCount, 2);
+      expect(recorder.pendingCount, 0);
+      expect(uploaded.length, 2);
+      expect(recorder.recordedTrail.length, 2);
+    });
+  });
+
+  group('FudCampusMap widget', () {
+    testWidgets('renders campus place pins and switches between Street and Satellite layers', (tester) async {
+      CampusPlace? tapped;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: FudTheme.light(),
+          home: Scaffold(
+            body: FudCampusMap(
+              useNetworkTiles: false,
+              places: const [
+                CampusPlace(
+                  id: 'p_comp',
+                  zoneId: 'z_comp',
+                  name: 'Faculty of Computing',
+                  category: 'FACULTY',
+                  lat: 11.7104,
+                  lng: 9.3826,
+                ),
+              ],
+              motionTrail: const [LatLng(11.7104, 9.3826), LatLng(11.7131, 9.3852)],
+              onPlaceSelected: (place) => tapped = place,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Faculty of Computing'), findsOneWidget);
+      await tester.tap(find.text('Faculty of Computing'));
+      expect(tapped?.id, 'p_comp');
+
+      // Switch from Street to Satellite
+      expect(find.byIcon(Icons.satellite_alt), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.satellite_alt));
+      await tester.pump();
+      expect(find.byIcon(Icons.map), findsOneWidget);
+    });
+  });
+}
