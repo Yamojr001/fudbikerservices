@@ -87,6 +87,13 @@ class _FudCampusMapState extends State<FudCampusMap> {
     _followingUser = widget.autoFollowUser;
   }
 
+  double _zoomForAccuracy(double? accuracyMeters) {
+    if (accuracyMeters == null || accuracyMeters <= 60) return 16.8;
+    if (accuracyMeters <= 300) return 15.2;
+    if (accuracyMeters <= 1500) return 13.8;
+    return 12.5;
+  }
+
   @override
   void didUpdateWidget(covariant FudCampusMap oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -99,10 +106,11 @@ class _FudCampusMapState extends State<FudCampusMap> {
 
       if (!_hasCenteredOnUser) {
         _hasCenteredOnUser = true;
-        _moveCameraSafely(nextUser, 16.8);
+        _moveCameraSafely(nextUser, _zoomForAccuracy(widget.userAccuracyMeters));
       } else if (widget.autoFollowUser && _followingUser && userMoved) {
         final currentZoom = _controller.camera.zoom;
-        _moveCameraSafely(nextUser, currentZoom < 15.0 ? 16.8 : currentZoom);
+        final targetZoom = _zoomForAccuracy(widget.userAccuracyMeters);
+        _moveCameraSafely(nextUser, currentZoom < 11.0 ? targetZoom : currentZoom);
       }
     }
   }
@@ -124,7 +132,7 @@ class _FudCampusMapState extends State<FudCampusMap> {
         (widget.liveBikerLocation != null
             ? LatLng(widget.liveBikerLocation!.lat, widget.liveBikerLocation!.lng)
             : widget.initialCenter);
-    _moveCameraSafely(target, 17.0);
+    _moveCameraSafely(target, _zoomForAccuracy(widget.userAccuracyMeters));
   }
 
   @override
@@ -301,11 +309,11 @@ class _FudCampusMapState extends State<FudCampusMap> {
           borderStrokeWidth: 1.5,
           borderColor: dz.demandLevel == 'HIGH' ? FudColors.accent : FudColors.warning,
         ),
-      // Live GPS accuracy halo around the user's real position
+      // Live GPS / coarse network accuracy halo around the user's real position (supports up to 5km)
       if (widget.userLocation != null)
         CircleMarker(
           point: widget.userLocation!,
-          radius: (widget.userAccuracyMeters ?? 18.0).clamp(5.0, 250.0),
+          radius: (widget.userAccuracyMeters ?? 18.0).clamp(5.0, 5000.0),
           useRadiusInMeter: true,
           color: const Color(0xFF1A73E8).withValues(alpha: 0.14),
           borderStrokeWidth: 1.2,
@@ -323,7 +331,9 @@ class _FudCampusMapState extends State<FudCampusMap> {
     ];
 
     final startCenter = widget.userLocation ?? widget.initialCenter;
-    final startZoom = widget.userLocation != null ? 16.8 : widget.initialZoom;
+    final startZoom = widget.userLocation != null
+        ? _zoomForAccuracy(widget.userAccuracyMeters)
+        : widget.initialZoom;
 
     return Stack(
       children: [
@@ -341,7 +351,10 @@ class _FudCampusMapState extends State<FudCampusMap> {
                 _mapReady = true;
                 if (widget.userLocation != null && !_hasCenteredOnUser) {
                   _hasCenteredOnUser = true;
-                  _moveCameraSafely(widget.userLocation!, 16.8);
+                  _moveCameraSafely(
+                    widget.userLocation!,
+                    _zoomForAccuracy(widget.userAccuracyMeters),
+                  );
                 }
               },
               onPositionChanged: (_, hasGesture) {
