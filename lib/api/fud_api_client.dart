@@ -207,14 +207,15 @@ class FudApiClient {
   }
 
   // --- Auth ---
-  Future<void> requestEmailOtp({
+  Future<int> requestEmailOtp({
     required String email,
     required String deviceId,
   }) async {
-    await _dio.post<void>(
+    final res = await _dio.post<Map<String, dynamic>>(
       '/auth/email/otp/request',
       data: {'email': email, 'deviceId': deviceId},
     );
+    return (res.data?['resendAfterSeconds'] as num?)?.toInt() ?? 60;
   }
 
   Future<AuthSession> verifyEmailOtp({
