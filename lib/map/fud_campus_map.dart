@@ -10,9 +10,11 @@ enum CampusMapLayerStyle {
   satellite,
 }
 
-/// High-accuracy FUD Dutse & off-campus map supporting Street (OSM) & Satellite (Esri World Imagery)
-/// layers up to zoom 20, Admin-managed Campus & Off-Campus Zone polygons/circles, Place pins,
-/// live biker heading markers, demand hotspots, and recorded motion trail polylines.
+/// High-accuracy live GPS map for FUD Dutse and off-campus Nigeria areas:
+/// - Street (OpenStreetMap) & Hybrid Satellite (Esri World Imagery + Road & Place Labels)
+/// - Automatic live camera follow + blue GPS dot & meter-scale accuracy halo
+/// - Admin-managed Campus & Off-Campus Zone polygons/circles + Place pins
+/// - Live biker heading markers, demand hotspots, and recorded motion trail polylines
 class FudCampusMap extends StatefulWidget {
   const FudCampusMap({
     super.key,
@@ -28,6 +30,10 @@ class FudCampusMap extends StatefulWidget {
     this.dropoffPoint,
     this.liveBikerLocation,
     this.userLocation,
+    this.userAccuracyMeters,
+    this.isLocatingUser = false,
+    this.autoFollowUser = true,
+    this.onRequestCurrentLocation,
     this.onPlaceSelected,
     this.onMapTap,
     this.mapController,
@@ -36,7 +42,7 @@ class FudCampusMap extends StatefulWidget {
     this.useNetworkTiles = true,
   });
 
-  /// Federal University Dutse (Ibrahim Aliyu Bypass, Jigawa State)
+  /// Federal University Dutse (Ibrahim Aliyu Bypass, Jigawa State, Nigeria)
   static const LatLng fudCampusCenter = LatLng(11.7070, 9.3670);
 
   final LatLng initialCenter;
@@ -51,6 +57,10 @@ class FudCampusMap extends StatefulWidget {
   final LatLng? dropoffPoint;
   final LiveBikerLocation? liveBikerLocation;
   final LatLng? userLocation;
+  final double? userAccuracyMeters;
+  final bool isLocatingUser;
+  final bool autoFollowUser;
+  final VoidCallback? onRequestCurrentLocation;
   final ValueChanged<CampusPlace>? onPlaceSelected;
   final ValueChanged<LatLng>? onMapTap;
   final MapController? mapController;
@@ -65,27 +75,62 @@ class FudCampusMap extends StatefulWidget {
 class _FudCampusMapState extends State<FudCampusMap> {
   late final MapController _controller;
   late CampusMapLayerStyle _layerStyle;
+  bool _hasCenteredOnUser = false;
+  bool _followingUser = true;
+  bool _mapReady = false;
 
   @override
   void initState() {
     super.initState();
     _controller = widget.mapController ?? MapController();
     _layerStyle = widget.initialLayer;
+    _followingUser = widget.autoFollowUser;
+  }
+
+  @override
+  void didUpdateWidget(covariant FudCampusMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    final nextUser = widget.userLocation;
+    if (nextUser != null && _mapReady) {
+      final userMoved = oldWidget.userLocation == null ||
+          oldWidget.userLocation!.latitude != nextUser.latitude ||
+          oldWidget.userLocation!.longitude != nextUser.longitude;
+
+      if (!_hasCenteredOnUser) {
+        _hasCenteredOnUser = true;
+        _moveCameraSafely(nextUser, 16.8);
+      } else if (widget.autoFollowUser && _followingUser && userMoved) {
+        final currentZoom = _controller.camera.zoom;
+        _moveCameraSafely(nextUser, currentZoom < 15.0 ? 16.8 : currentZoom);
+      }
+    }
+  }
+
+  void _moveCameraSafely(LatLng target, double zoom) {
+    try {
+      _controller.move(target, zoom);
+    } catch (_) {
+      // Ignore if controller is not yet attached in headless widget tests
+    }
   }
 
   void _recenter() {
+    setState(() => _followingUser = true);
+    widget.onRequestCurrentLocation?.call();
+
     final target = widget.userLocation ??
         widget.pickupPoint ??
         (widget.liveBikerLocation != null
             ? LatLng(widget.liveBikerLocation!.lat, widget.liveBikerLocation!.lng)
             : widget.initialCenter);
-    _controller.move(target, 17.0);
+    _moveCameraSafely(target, 17.0);
   }
 
   @override
   Widget build(BuildContext context) {
     final markers = <Marker>[
-      // Admin-managed FUD campus place pins
+      // Admin-managed Campus & Off-Campus place pins
       for (final place in widget.places)
         Marker(
           point: LatLng(place.lat, place.lng),
@@ -150,7 +195,7 @@ class _FudCampusMapState extends State<FudCampusMap> {
           ),
         ),
 
-      // Pickup marker
+      // Pickup marker (when distinct from live blue dot or no GPS fix yet)
       if (widget.pickupPoint != null)
         Marker(
           point: widget.pickupPoint!,
@@ -179,6 +224,28 @@ class _FudCampusMapState extends State<FudCampusMap> {
           width: 32,
           height: 32,
           child: const Icon(Icons.location_on, size: 30, color: FudColors.accent),
+        ),
+
+      // Live User GPS Blue Dot (renders above pickup/place pins so user always sees themselves)
+      if (widget.userLocation != null)
+        Marker(
+          point: widget.userLocation!,
+          width: 22,
+          height: 22,
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF1A73E8),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 3),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x4D1A73E8),
+                  blurRadius: 8,
+                  spreadRadius: 1,
+                ),
+              ],
+            ),
+          ),
         ),
 
       // Active matched biker marker with live heading rotation
@@ -234,6 +301,16 @@ class _FudCampusMapState extends State<FudCampusMap> {
           borderStrokeWidth: 1.5,
           borderColor: dz.demandLevel == 'HIGH' ? FudColors.accent : FudColors.warning,
         ),
+      // Live GPS accuracy halo around the user's real position
+      if (widget.userLocation != null)
+        CircleMarker(
+          point: widget.userLocation!,
+          radius: (widget.userAccuracyMeters ?? 18.0).clamp(5.0, 250.0),
+          useRadiusInMeter: true,
+          color: const Color(0xFF1A73E8).withValues(alpha: 0.14),
+          borderStrokeWidth: 1.2,
+          borderColor: const Color(0xFF1A73E8).withValues(alpha: 0.45),
+        ),
     ];
 
     final polylines = <Polyline>[
@@ -245,6 +322,9 @@ class _FudCampusMapState extends State<FudCampusMap> {
         ),
     ];
 
+    final startCenter = widget.userLocation ?? widget.initialCenter;
+    final startZoom = widget.userLocation != null ? 16.8 : widget.initialZoom;
+
     return Stack(
       children: [
         ColoredBox(
@@ -252,23 +332,57 @@ class _FudCampusMapState extends State<FudCampusMap> {
           child: FlutterMap(
             mapController: _controller,
             options: MapOptions(
-              initialCenter: widget.initialCenter,
-              initialZoom: widget.initialZoom,
-              // minZoom 10.5 allows seamless panning between FUD Campus and Dutse off-campus residences
-              minZoom: 10.5,
+              initialCenter: startCenter,
+              initialZoom: startZoom,
+              // Free zoom across Dutse, Jigawa, and all of Nigeria (3.0 to 20.0)
+              minZoom: 3.0,
               maxZoom: 20.0,
+              onMapReady: () {
+                _mapReady = true;
+                if (widget.userLocation != null && !_hasCenteredOnUser) {
+                  _hasCenteredOnUser = true;
+                  _moveCameraSafely(widget.userLocation!, 16.8);
+                }
+              },
+              onPositionChanged: (_, hasGesture) {
+                if (hasGesture && _followingUser) {
+                  setState(() => _followingUser = false);
+                }
+              },
               onTap: widget.onMapTap == null ? null : (_, latLng) => widget.onMapTap!(latLng),
             ),
             children: [
-              if (widget.useNetworkTiles)
+              if (widget.useNetworkTiles && _layerStyle == CampusMapLayerStyle.street)
                 TileLayer(
-                  urlTemplate: _layerStyle == CampusMapLayerStyle.satellite
-                      ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-                      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'ng.edu.fud.bike',
-                  maxNativeZoom: _layerStyle == CampusMapLayerStyle.satellite ? 18 : 19,
+                  maxNativeZoom: 19,
                   maxZoom: 20,
                 ),
+              if (widget.useNetworkTiles && _layerStyle == CampusMapLayerStyle.satellite) ...[
+                TileLayer(
+                  urlTemplate:
+                      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                  userAgentPackageName: 'ng.edu.fud.bike',
+                  maxNativeZoom: 18,
+                  maxZoom: 20,
+                ),
+                // Hybrid road lines & Nigerian city/street/landmark labels over Satellite imagery
+                TileLayer(
+                  urlTemplate:
+                      'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+                  userAgentPackageName: 'ng.edu.fud.bike',
+                  maxNativeZoom: 18,
+                  maxZoom: 20,
+                ),
+                TileLayer(
+                  urlTemplate:
+                      'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+                  userAgentPackageName: 'ng.edu.fud.bike',
+                  maxNativeZoom: 18,
+                  maxZoom: 20,
+                ),
+              ],
               if (zonePolygons.isNotEmpty) PolygonLayer(polygons: zonePolygons),
               if (circles.isNotEmpty) CircleLayer(circles: circles),
               if (polylines.isNotEmpty) PolylineLayer(polylines: polylines),
@@ -286,7 +400,7 @@ class _FudCampusMapState extends State<FudCampusMap> {
                 if (widget.showLayerToggle)
                   _MapControlButton(
                     tooltip: _layerStyle == CampusMapLayerStyle.street
-                        ? 'Switch to Satellite view'
+                        ? 'Switch to Satellite + Labels'
                         : 'Switch to Street map',
                     icon: _layerStyle == CampusMapLayerStyle.street
                         ? Icons.satellite_alt
@@ -299,11 +413,14 @@ class _FudCampusMapState extends State<FudCampusMap> {
                       });
                     },
                   ),
-                if (widget.showLayerToggle && widget.showRecenterButton) const SizedBox(height: 8),
+                if (widget.showLayerToggle && widget.showRecenterButton)
+                  const SizedBox(height: 8),
                 if (widget.showRecenterButton)
                   _MapControlButton(
-                    tooltip: 'Center map on location',
+                    tooltip: 'Center on my live GPS location',
                     icon: Icons.my_location,
+                    isActive: _followingUser && widget.userLocation != null,
+                    isLoading: widget.isLocatingUser,
                     onPressed: _recenter,
                   ),
               ],
@@ -319,11 +436,15 @@ class _MapControlButton extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     required this.onPressed,
+    this.isActive = false,
+    this.isLoading = false,
   });
 
   final String tooltip;
   final IconData icon;
   final VoidCallback onPressed;
+  final bool isActive;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -341,9 +462,23 @@ class _MapControlButton extends StatelessWidget {
             height: 40,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: FudColors.outlineVariant),
+              border: Border.all(
+                color: isActive ? const Color(0xFF1A73E8) : FudColors.outlineVariant,
+              ),
             ),
-            child: Icon(icon, size: 20, color: FudColors.onSurface),
+            child: isLoading
+                ? const Padding(
+                    padding: EdgeInsets.all(10),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Color(0xFF1A73E8),
+                    ),
+                  )
+                : Icon(
+                    icon,
+                    size: 20,
+                    color: isActive ? const Color(0xFF1A73E8) : FudColors.onSurface,
+                  ),
           ),
         ),
       ),
