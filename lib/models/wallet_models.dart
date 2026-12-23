@@ -32,6 +32,35 @@ class WalletTransaction {
 }
 
 @JsonSerializable()
+class DailyEarningsPoint {
+  const DailyEarningsPoint({
+    required this.date,
+    required this.dayLabel,
+    required this.shortLabel,
+    required this.walletNetKobo,
+    required this.cashNetKobo,
+    required this.totalNetKobo,
+    required this.appFeesKobo,
+    required this.tripsCount,
+    this.isToday = false,
+  });
+
+  final String date;
+  final String dayLabel;
+  final String shortLabel;
+  final int walletNetKobo;
+  final int cashNetKobo;
+  final int totalNetKobo;
+  final int appFeesKobo;
+  final int tripsCount;
+  final bool isToday;
+
+  factory DailyEarningsPoint.fromJson(Map<String, dynamic> json) =>
+      _$DailyEarningsPointFromJson(json);
+  Map<String, dynamic> toJson() => _$DailyEarningsPointToJson(this);
+}
+
+@JsonSerializable()
 class WalletSummary {
   const WalletSummary({
     required this.accountId,
@@ -41,8 +70,16 @@ class WalletSummary {
     required this.canGoOnlineByWallet,
     required this.appFeePerRideKobo,
     this.todayWalletEarningsKobo,
+    this.todayCashEarningsKobo,
+    this.todayTotalEarningsKobo,
+    this.todayTripsCount,
     this.weekWalletEarningsKobo,
+    this.weekCashEarningsKobo,
+    this.weekTotalEarningsKobo,
+    this.weekTripsCount,
+    this.weekAppFeesKobo,
     this.todayCashFeeDeductionsCount,
+    this.dailyEarnings = const [],
     this.transactions = const [],
   });
 
@@ -53,8 +90,16 @@ class WalletSummary {
   final bool canGoOnlineByWallet;
   final int appFeePerRideKobo;
   final int? todayWalletEarningsKobo;
+  final int? todayCashEarningsKobo;
+  final int? todayTotalEarningsKobo;
+  final int? todayTripsCount;
   final int? weekWalletEarningsKobo;
+  final int? weekCashEarningsKobo;
+  final int? weekTotalEarningsKobo;
+  final int? weekTripsCount;
+  final int? weekAppFeesKobo;
   final int? todayCashFeeDeductionsCount;
+  final List<DailyEarningsPoint> dailyEarnings;
   final List<WalletTransaction> transactions;
 
   factory WalletSummary.fromJson(Map<String, dynamic> json) => _$WalletSummaryFromJson(json);
