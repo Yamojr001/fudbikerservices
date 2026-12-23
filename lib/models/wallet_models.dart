@@ -81,3 +81,37 @@ class TopUpInitResponse {
       _$TopUpInitResponseFromJson(json);
   Map<String, dynamic> toJson() => _$TopUpInitResponseToJson(this);
 }
+
+class WalletTransactionsPageData {
+  const WalletTransactionsPageData({
+    required this.accountId,
+    required this.accountType,
+    required this.balanceKobo,
+    required this.totalCreditsKobo,
+    required this.totalDebitsKobo,
+    required this.totalCount,
+    this.transactions = const [],
+  });
+
+  final String accountId;
+  final String accountType;
+  final int balanceKobo;
+  final int totalCreditsKobo;
+  final int totalDebitsKobo;
+  final int totalCount;
+  final List<WalletTransaction> transactions;
+
+  factory WalletTransactionsPageData.fromJson(Map<String, dynamic> json) =>
+      WalletTransactionsPageData(
+        accountId: json['accountId'] as String,
+        accountType: json['accountType'] as String,
+        balanceKobo: (json['balanceKobo'] as num).toInt(),
+        totalCreditsKobo: (json['totalCreditsKobo'] as num?)?.toInt() ?? 0,
+        totalDebitsKobo: (json['totalDebitsKobo'] as num?)?.toInt() ?? 0,
+        totalCount: (json['totalCount'] as num?)?.toInt() ?? 0,
+        transactions: (json['transactions'] as List<dynamic>?)
+                ?.map((e) => WalletTransaction.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            const [],
+      );
+}

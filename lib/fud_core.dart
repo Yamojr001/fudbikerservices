@@ -1,5 +1,6 @@
 export 'api/fud_api_client.dart';
 export 'api/token_storage.dart';
+export 'auth/biometric_auth_service.dart';
 export 'config/app_config.dart';
 export 'map/fud_campus_map.dart';
 export 'models/models.dart';
@@ -12,3 +13,6 @@ export 'theme/fud_theme.dart';
 export 'theme/fud_typography.dart';
 export 'theme/fud_widgets.dart';
 export 'utils/naira_formatter.dart';
+export 'widgets/fud_quick_unlock_screen.dart';
+export 'widgets/fud_security_login_card.dart';
+export 'widgets/fud_transactions_screen.dart';

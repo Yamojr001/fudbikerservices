@@ -13,6 +13,7 @@ FudUser _$FudUserFromJson(Map<String, dynamic> json) => FudUser(
   status: $enumDecode(_$UserStatusEnumMap, json['status']),
   fullName: json['fullName'] as String?,
   phone: json['phone'] as String?,
+  hasPin: json['hasPin'] as bool? ?? false,
   bikerVerificationStatus: $enumDecodeNullable(
     _$VerificationStatusEnumMap,
     json['bikerVerificationStatus'],
@@ -30,6 +31,7 @@ Map<String, dynamic> _$FudUserToJson(FudUser instance) => <String, dynamic>{
   'phone': instance.phone,
   'role': _$UserRoleEnumMap[instance.role]!,
   'status': _$UserStatusEnumMap[instance.status]!,
+  'hasPin': instance.hasPin,
   'bikerVerificationStatus':
       _$VerificationStatusEnumMap[instance.bikerVerificationStatus],
   'studentVerificationStatus':

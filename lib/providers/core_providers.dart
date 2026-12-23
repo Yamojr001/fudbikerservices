@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/fud_api_client.dart';
 import '../api/token_storage.dart';
+import '../auth/biometric_auth_service.dart';
 import '../config/app_config.dart';
 import '../realtime/fud_socket_client.dart';
 
@@ -11,6 +12,10 @@ final appConfigProvider = Provider<AppConfig>((ref) {
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) {
   return SecureTokenStorage();
+});
+
+final biometricAuthServiceProvider = Provider<BiometricAuthService>((ref) {
+  return BiometricAuthService();
 });
 
 final fudApiClientProvider = Provider<FudApiClient>((ref) {

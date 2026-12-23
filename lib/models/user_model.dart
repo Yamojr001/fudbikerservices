@@ -44,6 +44,7 @@ class FudUser {
     required this.status,
     this.fullName,
     this.phone,
+    this.hasPin = false,
     this.bikerVerificationStatus,
     this.studentVerificationStatus,
   });
@@ -54,11 +55,48 @@ class FudUser {
   final String? phone;
   final UserRole role;
   final UserStatus status;
+  final bool hasPin;
   final VerificationStatus? bikerVerificationStatus;
   final VerificationStatus? studentVerificationStatus;
 
+  FudUser copyWith({
+    String? fullName,
+    String? phone,
+    UserStatus? status,
+    bool? hasPin,
+    VerificationStatus? bikerVerificationStatus,
+    VerificationStatus? studentVerificationStatus,
+  }) {
+    return FudUser(
+      id: id,
+      email: email,
+      role: role,
+      status: status ?? this.status,
+      fullName: fullName ?? this.fullName,
+      phone: phone ?? this.phone,
+      hasPin: hasPin ?? this.hasPin,
+      bikerVerificationStatus: bikerVerificationStatus ?? this.bikerVerificationStatus,
+      studentVerificationStatus: studentVerificationStatus ?? this.studentVerificationStatus,
+    );
+  }
+
   factory FudUser.fromJson(Map<String, dynamic> json) => _$FudUserFromJson(json);
   Map<String, dynamic> toJson() => _$FudUserToJson(this);
+}
+
+class AccountCheckResult {
+  const AccountCheckResult({
+    required this.exists,
+    required this.hasPin,
+  });
+
+  final bool exists;
+  final bool hasPin;
+
+  factory AccountCheckResult.fromJson(Map<String, dynamic> json) => AccountCheckResult(
+        exists: json['exists'] as bool? ?? false,
+        hasPin: json['hasPin'] as bool? ?? false,
+      );
 }
 
 @JsonSerializable()

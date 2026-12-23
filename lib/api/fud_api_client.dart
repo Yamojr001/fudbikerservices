@@ -49,6 +49,8 @@ class AuthRefreshInterceptor extends QueuedInterceptor {
     final alreadyRetried = reqOptions.extra[_retryFlag] == true;
     final isAuthEndpoint = reqOptions.path.contains('/auth/refresh') ||
         reqOptions.path.contains('/auth/email/') ||
+        reqOptions.path.contains('/auth/pin/login') ||
+        reqOptions.path.contains('/auth/account/check') ||
         reqOptions.path.contains('/auth/google');
 
     if (statusCode != 401 || alreadyRetried || isAuthEndpoint) {
@@ -234,7 +236,74 @@ class FudApiClient {
     await tokenStorage.saveTokens(
       StoredTokens(accessToken: session.accessToken, refreshToken: session.refreshToken),
     );
+    await tokenStorage.saveCachedUser(session.user);
     return session;
+  }
+
+  Future<AccountCheckResult> checkAccount(String email) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/auth/account/check',
+      data: {'email': email.trim().toLowerCase()},
+    );
+    return AccountCheckResult.fromJson(res.data ?? const {});
+  }
+
+  Future<AuthSession> loginWithPin({
+    required String email,
+    required String pin,
+    String? deviceId,
+  }) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/auth/pin/login',
+      data: {
+        'email': email.trim().toLowerCase(),
+        'pin': pin.trim(),
+        'deviceId': ?deviceId,
+      },
+    );
+    final session = AuthSession.fromJson(res.data!);
+    await tokenStorage.saveTokens(
+      StoredTokens(accessToken: session.accessToken, refreshToken: session.refreshToken),
+    );
+    await tokenStorage.saveCachedUser(session.user);
+    await tokenStorage.saveLocalPinDigest(_computeLocalPinDigest(session.user.email, pin.trim()));
+    return session;
+  }
+
+  Future<bool> setLoginPin({
+    required String pin,
+    String? currentPin,
+  }) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/auth/pin/set',
+      data: {
+        'pin': pin.trim(),
+        if (currentPin != null && currentPin.trim().isNotEmpty) 'currentPin': currentPin.trim(),
+      },
+    );
+    final cached = await tokenStorage.readCachedUser();
+    if (cached != null) {
+      await tokenStorage.saveCachedUser(cached.copyWith(hasPin: true));
+      await tokenStorage.saveLocalPinDigest(_computeLocalPinDigest(cached.email, pin.trim()));
+    }
+    return (res.data?['hasPin'] as bool?) ?? true;
+  }
+
+  /// Verifies a PIN against the locally stored offline digest when the device has no signal after reboot.
+  Future<bool> verifyOfflinePin(String email, String pin) async {
+    final stored = await tokenStorage.readLocalPinDigest();
+    if (stored == null || stored.isEmpty) return false;
+    return stored == _computeLocalPinDigest(email, pin.trim());
+  }
+
+  static String _computeLocalPinDigest(String email, String pin) {
+    final input = '${email.trim().toLowerCase()}::$pin::fud-bike-pin-v1';
+    var hash = 0x811c9dc5;
+    for (var i = 0; i < input.length; i++) {
+      hash ^= input.codeUnitAt(i);
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return '${input.length}:${hash.toRadixString(16)}:${pin.codeUnits.fold<int>(17, (a, b) => (a * 31 + b) & 0x7FFFFFFF)}';
   }
 
   Future<AuthSession> signInWithGoogle({
@@ -254,12 +323,44 @@ class FudApiClient {
     await tokenStorage.saveTokens(
       StoredTokens(accessToken: session.accessToken, refreshToken: session.refreshToken),
     );
+    await tokenStorage.saveCachedUser(session.user);
     return session;
   }
 
   Future<FudUser> getMe() async {
     final res = await _dio.get<Map<String, dynamic>>('/auth/me');
-    return FudUser.fromJson(res.data!['user'] as Map<String, dynamic>);
+    final user = FudUser.fromJson(res.data!['user'] as Map<String, dynamic>);
+    await tokenStorage.saveCachedUser(user);
+    return user;
+  }
+
+  /// Restores a persisted login session reliably across phone power-off, restarts, and brief
+  /// offline periods. Only clears the session on explicit 401/403 revocation or suspension.
+  Future<FudUser?> restorePersistentSession() async {
+    final tokens = await tokenStorage.readTokens();
+    if (tokens == null) return null;
+
+    try {
+      return await getMe();
+    } on DioException catch (err) {
+      final status = err.response?.statusCode;
+      if (status == 401) {
+        await tokenStorage.clearTokens();
+        return null;
+      }
+      if (status == 403) {
+        final cached = await tokenStorage.readCachedUser();
+        if (cached != null) {
+          return cached.copyWith(status: UserStatus.suspended);
+        }
+        await tokenStorage.clearTokens();
+        return null;
+      }
+      // Network/timeout error after power-on or restart -> keep user logged in with cached profile!
+      return tokenStorage.readCachedUser();
+    } catch (_) {
+      return tokenStorage.readCachedUser();
+    }
   }
 
   Future<void> logout() async {
@@ -364,10 +465,27 @@ class FudApiClient {
     );
   }
 
-  // --- Wallet ---
+  // --- Wallet & Transactions ---
   Future<WalletSummary> getWalletSummary() async {
     final res = await _dio.get<Map<String, dynamic>>('/wallet/summary');
     return WalletSummary.fromJson(res.data!);
+  }
+
+  Future<WalletTransactionsPageData> getWalletTransactions({
+    String? type,
+    String? direction,
+    int limit = 60,
+  }) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '/wallet/transactions',
+      queryParameters: {
+        if (type != null && type.isNotEmpty && type != 'ALL') 'type': type,
+        if (direction != null && direction.isNotEmpty && direction != 'ALL')
+          'direction': direction,
+        'limit': limit,
+      },
+    );
+    return WalletTransactionsPageData.fromJson(res.data!);
   }
 
   Future<TopUpInitResponse> initWalletTopUp(int amountKobo) async {
