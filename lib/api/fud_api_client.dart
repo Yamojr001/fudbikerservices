@@ -6,6 +6,7 @@ import '../motion/motion_sample.dart';
 import 'token_storage.dart';
 
 typedef SessionExpiredCallback = void Function();
+typedef RefreshTokensCallback = Future<StoredTokens?> Function();
 
 /// Dio interceptor that attaches Bearer tokens and serializes concurrent 401 token
 /// refreshes so refresh-token rotation never triggers false reuse alerts.
@@ -14,12 +15,14 @@ class AuthRefreshInterceptor extends QueuedInterceptor {
     required this.dio,
     required this.refreshDio,
     required this.tokenStorage,
+    this.refreshTokens,
     this.onSessionExpired,
   });
 
   final Dio dio;
   final Dio refreshDio;
   final TokenStorage tokenStorage;
+  final RefreshTokensCallback? refreshTokens;
   final SessionExpiredCallback? onSessionExpired;
 
   static const _retryFlag = '_fudRetriedAfterRefresh';
@@ -64,28 +67,18 @@ class AuthRefreshInterceptor extends QueuedInterceptor {
     }
 
     try {
-      final refreshResponse = await refreshDio.post<Map<String, dynamic>>(
-        '/auth/refresh',
-        data: {'refreshToken': stored.refreshToken},
-      );
-      final body = refreshResponse.data;
-      final nextAccess = body?['accessToken'] as String?;
-      final nextRefresh = body?['refreshToken'] as String?;
+      final refreshed = refreshTokens != null
+          ? await refreshTokens!()
+          : await _performRefreshDirectly(stored.refreshToken);
 
-      if (nextAccess == null || nextRefresh == null) {
-        await tokenStorage.clearTokens();
-        onSessionExpired?.call();
+      if (refreshed == null) {
         return handler.next(err);
       }
-
-      await tokenStorage.saveTokens(
-        StoredTokens(accessToken: nextAccess, refreshToken: nextRefresh),
-      );
 
       final retryOptions = reqOptions.copyWith(
         headers: {
           ...reqOptions.headers,
-          'Authorization': 'Bearer $nextAccess',
+          'Authorization': 'Bearer ${refreshed.accessToken}',
         },
         extra: {
           ...reqOptions.extra,
@@ -100,6 +93,26 @@ class AuthRefreshInterceptor extends QueuedInterceptor {
       onSessionExpired?.call();
       return handler.next(err);
     }
+  }
+
+  Future<StoredTokens?> _performRefreshDirectly(String refreshToken) async {
+    final refreshResponse = await refreshDio.post<Map<String, dynamic>>(
+      '/auth/refresh',
+      data: {'refreshToken': refreshToken},
+    );
+    final body = refreshResponse.data;
+    final nextAccess = body?['accessToken'] as String?;
+    final nextRefresh = body?['refreshToken'] as String?;
+
+    if (nextAccess == null || nextRefresh == null) {
+      await tokenStorage.clearTokens();
+      onSessionExpired?.call();
+      return null;
+    }
+
+    final nextTokens = StoredTokens(accessToken: nextAccess, refreshToken: nextRefresh);
+    await tokenStorage.saveTokens(nextTokens);
+    return nextTokens;
   }
 }
 
@@ -117,6 +130,7 @@ class FudApiClient {
         dio: _dio,
         refreshDio: _refreshDio,
         tokenStorage: tokenStorage,
+        refreshTokens: refreshSessionTokens,
         onSessionExpired: onSessionExpired,
       ),
     );
@@ -127,8 +141,54 @@ class FudApiClient {
   final SessionExpiredCallback? onSessionExpired;
   final Dio _dio;
   final Dio _refreshDio;
+  Future<StoredTokens?>? _inFlightRefresh;
 
   Dio get rawDio => _dio;
+
+  /// Coalesced token refresh shared by REST 401 retries and Socket.IO reconnects
+  /// so concurrent refreshes never collide on single-use refresh token rotation.
+  Future<StoredTokens?> refreshSessionTokens() {
+    return _inFlightRefresh ??= _executeRefresh().whenComplete(() {
+      _inFlightRefresh = null;
+    });
+  }
+
+  Future<bool> refreshAccessToken() async {
+    final tokens = await refreshSessionTokens();
+    return tokens != null;
+  }
+
+  Future<StoredTokens?> _executeRefresh() async {
+    final stored = await tokenStorage.readTokens();
+    if (stored == null) {
+      onSessionExpired?.call();
+      return null;
+    }
+
+    try {
+      final refreshResponse = await _refreshDio.post<Map<String, dynamic>>(
+        '/auth/refresh',
+        data: {'refreshToken': stored.refreshToken},
+      );
+      final body = refreshResponse.data;
+      final nextAccess = body?['accessToken'] as String?;
+      final nextRefresh = body?['refreshToken'] as String?;
+
+      if (nextAccess == null || nextRefresh == null) {
+        await tokenStorage.clearTokens();
+        onSessionExpired?.call();
+        return null;
+      }
+
+      final nextTokens = StoredTokens(accessToken: nextAccess, refreshToken: nextRefresh);
+      await tokenStorage.saveTokens(nextTokens);
+      return nextTokens;
+    } catch (_) {
+      await tokenStorage.clearTokens();
+      onSessionExpired?.call();
+      return null;
+    }
+  }
 
   static Dio _createBaseDio(String baseUrl) {
     return Dio(

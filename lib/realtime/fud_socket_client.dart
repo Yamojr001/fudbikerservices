@@ -13,21 +13,26 @@ enum SocketConnectionStatus {
   reconnecting,
 }
 
+typedef SocketTokenRefreshCallback = Future<bool> Function();
+
 /// Manages the authenticated Socket.IO `/realtime` connection with growing
-/// exponential backoff reconnect for flaky campus mobile data.
+/// exponential backoff reconnect and automatic JWT refresh on expiry.
 class FudSocketClient {
   FudSocketClient({
     required this.config,
     required this.tokenStorage,
+    this.onRefreshToken,
   });
 
   final AppConfig config;
   final TokenStorage tokenStorage;
+  final SocketTokenRefreshCallback? onRefreshToken;
 
   io.Socket? _socket;
   Timer? _reconnectTimer;
   int _reconnectAttempt = 0;
   bool _manualDisconnect = false;
+  DateTime? _lastConnectedAt;
 
   final _statusController = StreamController<SocketConnectionStatus>.broadcast();
   final _tripEventController = StreamController<Map<String, dynamic>>.broadcast();
@@ -52,9 +57,13 @@ class FudSocketClient {
     return Duration(seconds: seconds);
   }
 
-  Future<void> connect() async {
+  Future<void> connect({bool forceTokenRefresh = false}) async {
     _manualDisconnect = false;
     _reconnectTimer?.cancel();
+
+    if (forceTokenRefresh && onRefreshToken != null) {
+      await onRefreshToken!();
+    }
 
     final tokens = await tokenStorage.readTokens();
     if (tokens == null) {
@@ -81,6 +90,7 @@ class FudSocketClient {
 
     socket.onConnect((_) {
       _reconnectAttempt = 0;
+      _lastConnectedAt = DateTime.now();
       _statusController.add(SocketConnectionStatus.connected);
       socket.emit('wallet:check');
     });
@@ -88,13 +98,16 @@ class FudSocketClient {
     socket.onDisconnect((_) {
       _statusController.add(SocketConnectionStatus.disconnected);
       if (!_manualDisconnect) {
-        _scheduleReconnect();
+        // If server severed right after connect, access JWT likely expired (15m TTL)
+        final connectedBriefly = _lastConnectedAt != null &&
+            DateTime.now().difference(_lastConnectedAt!) < const Duration(seconds: 3);
+        _scheduleReconnect(refreshToken: connectedBriefly || _lastConnectedAt == null);
       }
     });
 
     socket.onConnectError((_) {
       if (!_manualDisconnect) {
-        _scheduleReconnect();
+        _scheduleReconnect(refreshToken: true);
       }
     });
 
@@ -163,14 +176,14 @@ class FudSocketClient {
     return true;
   }
 
-  void _scheduleReconnect() {
+  void _scheduleReconnect({bool refreshToken = false}) {
     _reconnectTimer?.cancel();
     final delay = backoffDelayForAttempt(_reconnectAttempt);
     _reconnectAttempt += 1;
     _statusController.add(SocketConnectionStatus.reconnecting);
     _reconnectTimer = Timer(delay, () {
       if (!_manualDisconnect) {
-        connect();
+        connect(forceTokenRefresh: refreshToken);
       }
     });
   }

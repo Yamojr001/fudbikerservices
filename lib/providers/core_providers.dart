@@ -22,7 +22,12 @@ final fudApiClientProvider = Provider<FudApiClient>((ref) {
 final fudSocketClientProvider = Provider<FudSocketClient>((ref) {
   final config = ref.watch(appConfigProvider);
   final storage = ref.watch(tokenStorageProvider);
-  final client = FudSocketClient(config: config, tokenStorage: storage);
+  final api = ref.watch(fudApiClientProvider);
+  final client = FudSocketClient(
+    config: config,
+    tokenStorage: storage,
+    onRefreshToken: api.refreshAccessToken,
+  );
   ref.onDispose(client.dispose);
   return client;
 });

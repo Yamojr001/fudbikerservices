@@ -83,6 +83,50 @@ void main() {
       expect(saved?.accessToken, 'fresh_access');
       expect(saved?.refreshToken, 'fresh_refresh');
     });
+
+    test('coalesces concurrent refreshAccessToken calls into a single /auth/refresh request',
+        () async {
+      final storage = InMemoryTokenStorage();
+      await storage.saveTokens(
+        const StoredTokens(accessToken: 'expired_access', refreshToken: 'r_1'),
+      );
+
+      final mainDio = Dio(BaseOptions(baseUrl: 'https://test.local/api/v1'));
+      final refreshDio = Dio(BaseOptions(baseUrl: 'https://test.local/api/v1'));
+      var refreshCalls = 0;
+
+      refreshDio.httpClientAdapter = _MockAdapter((options) async {
+        refreshCalls += 1;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return ResponseBody.fromString(
+          jsonEncode({
+            'accessToken': 'access_2',
+            'refreshToken': 'refresh_2',
+          }),
+          200,
+          headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+        );
+      });
+
+      final client = FudApiClient(
+        config: AppConfig.forEnvironment(FudEnvironment.dev, baseAppName: 'Test'),
+        tokenStorage: storage,
+        dio: mainDio,
+        refreshDio: refreshDio,
+      );
+
+      final results = await Future.wait([
+        client.refreshAccessToken(),
+        client.refreshAccessToken(),
+        client.refreshAccessToken(),
+      ]);
+
+      expect(results, [true, true, true]);
+      expect(refreshCalls, 1);
+      final saved = await storage.readTokens();
+      expect(saved?.accessToken, 'access_2');
+      expect(saved?.refreshToken, 'refresh_2');
+    });
   });
 
   group('FudSocketClient exponential backoff', () {
