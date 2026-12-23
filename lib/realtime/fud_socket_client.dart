@@ -33,12 +33,14 @@ class FudSocketClient {
   final _tripEventController = StreamController<Map<String, dynamic>>.broadcast();
   final _bikerLocationController = StreamController<LiveBikerLocation>.broadcast();
   final _tripOfferController = StreamController<IncomingTripOffer>.broadcast();
+  final _walletUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
   final _suspendedController = StreamController<String>.broadcast();
 
   Stream<SocketConnectionStatus> get statusStream => _statusController.stream;
   Stream<Map<String, dynamic>> get tripEventStream => _tripEventController.stream;
   Stream<LiveBikerLocation> get bikerLocationStream => _bikerLocationController.stream;
   Stream<IncomingTripOffer> get tripOfferStream => _tripOfferController.stream;
+  Stream<Map<String, dynamic>> get walletUpdatedStream => _walletUpdatedController.stream;
   Stream<String> get suspendedStream => _suspendedController.stream;
 
   bool get isConnected => _socket?.connected == true;
@@ -80,6 +82,7 @@ class FudSocketClient {
     socket.onConnect((_) {
       _reconnectAttempt = 0;
       _statusController.add(SocketConnectionStatus.connected);
+      socket.emit('wallet:check');
     });
 
     socket.onDisconnect((_) {
@@ -129,6 +132,12 @@ class FudSocketClient {
       }
     });
 
+    socket.on('wallet:updated', (data) {
+      if (data is Map) {
+        _walletUpdatedController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
     socket.on('account:suspended', (data) {
       final reason = (data is Map ? data['reason']?.toString() : null) ??
           'Account suspended by FUD Security';
@@ -144,6 +153,13 @@ class FudSocketClient {
   bool emitLocationUpdate(MotionSample sample) {
     if (!isConnected) return false;
     _socket?.emit('location:update', sample.toJson());
+    return true;
+  }
+
+  /// Requests an immediate server-side wallet balance check over Socket.IO.
+  bool requestWalletCheck() {
+    if (!isConnected) return false;
+    _socket?.emit('wallet:check');
     return true;
   }
 
@@ -174,6 +190,7 @@ class FudSocketClient {
     _tripEventController.close();
     _bikerLocationController.close();
     _tripOfferController.close();
+    _walletUpdatedController.close();
     _suspendedController.close();
   }
 }
