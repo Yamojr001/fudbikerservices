@@ -10,15 +10,16 @@ enum CampusMapLayerStyle {
   satellite,
 }
 
-/// High-accuracy FUD Dutse campus map supporting Street (OSM) & Satellite (Esri World Imagery)
-/// layers up to zoom 20, Admin-managed Campus Place pins, live biker heading markers,
-/// demand hotspots, and recorded motion trail polylines.
+/// High-accuracy FUD Dutse & off-campus map supporting Street (OSM) & Satellite (Esri World Imagery)
+/// layers up to zoom 20, Admin-managed Campus & Off-Campus Zone polygons/circles, Place pins,
+/// live biker heading markers, demand hotspots, and recorded motion trail polylines.
 class FudCampusMap extends StatefulWidget {
   const FudCampusMap({
     super.key,
     this.initialCenter = fudCampusCenter,
-    this.initialZoom = 16.2,
+    this.initialZoom = 15.5,
     this.initialLayer = CampusMapLayerStyle.street,
+    this.zones = const [],
     this.places = const [],
     this.nearbyBikes = const [],
     this.demandZones = const [],
@@ -41,6 +42,7 @@ class FudCampusMap extends StatefulWidget {
   final LatLng initialCenter;
   final double initialZoom;
   final CampusMapLayerStyle initialLayer;
+  final List<CampusZone> zones;
   final List<CampusPlace> places;
   final List<NearbyBikeMarker> nearbyBikes;
   final List<DemandZone> demandZones;
@@ -199,7 +201,29 @@ class _FudCampusMapState extends State<FudCampusMap> {
         ),
     ];
 
+    final zonePolygons = <Polygon>[
+      for (final zone in widget.zones)
+        if (zone.polygon != null && zone.polygon!.length >= 3)
+          Polygon(
+            points: zone.polygon!.map((p) => LatLng(p.lat, p.lng)).toList(),
+            color: FudColors.primary.withValues(alpha: 0.09),
+            borderColor: FudColors.primary.withValues(alpha: 0.65),
+            borderStrokeWidth: 1.5,
+          ),
+    ];
+
     final circles = <CircleMarker>[
+      // Admin-marked circular Campus & Off-Campus zones (zones without a custom polygon)
+      for (final zone in widget.zones)
+        if (zone.polygon == null || zone.polygon!.length < 3)
+          CircleMarker(
+            point: LatLng(zone.centerLat, zone.centerLng),
+            radius: zone.radiusMeters.toDouble(),
+            useRadiusInMeter: true,
+            color: FudColors.primary.withValues(alpha: 0.06),
+            borderStrokeWidth: 1.2,
+            borderColor: FudColors.primary.withValues(alpha: 0.45),
+          ),
       for (final dz in widget.demandZones.where((d) => d.demandLevel != 'NORMAL'))
         CircleMarker(
           point: LatLng(dz.lat, dz.lng),
@@ -230,7 +254,8 @@ class _FudCampusMapState extends State<FudCampusMap> {
             options: MapOptions(
               initialCenter: widget.initialCenter,
               initialZoom: widget.initialZoom,
-              minZoom: 13.5,
+              // minZoom 10.5 allows seamless panning between FUD Campus and Dutse off-campus residences
+              minZoom: 10.5,
               maxZoom: 20.0,
               onTap: widget.onMapTap == null ? null : (_, latLng) => widget.onMapTap!(latLng),
             ),
@@ -244,6 +269,7 @@ class _FudCampusMapState extends State<FudCampusMap> {
                   maxNativeZoom: _layerStyle == CampusMapLayerStyle.satellite ? 18 : 19,
                   maxZoom: 20,
                 ),
+              if (zonePolygons.isNotEmpty) PolygonLayer(polygons: zonePolygons),
               if (circles.isNotEmpty) CircleLayer(circles: circles),
               if (polylines.isNotEmpty) PolylineLayer(polylines: polylines),
               MarkerLayer(markers: markers),

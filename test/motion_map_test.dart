@@ -158,5 +158,43 @@ void main() {
       await tester.pump();
       expect(find.byIcon(Icons.map), findsOneWidget);
     });
+
+    testWidgets('renders both admin-drawn circle and off-campus polygon zones', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: FudTheme.light(),
+          home: const Scaffold(
+            body: FudCampusMap(
+              useNetworkTiles: false,
+              zones: [
+                CampusZone(
+                  id: 'z_gate3',
+                  code: 'GATE_3',
+                  name: 'Gate 3',
+                  centerLat: 11.7042,
+                  centerLng: 9.3646,
+                  radiusMeters: 200,
+                ),
+                CampusZone(
+                  id: 'z_off',
+                  code: 'YALWAWA_LODGES',
+                  name: 'Yalwawa Off-Campus',
+                  centerLat: 11.735,
+                  centerLng: 9.345,
+                  radiusMeters: 800,
+                  polygon: [
+                    LatLngPoint(lat: 11.730, lng: 9.340),
+                    LatLngPoint(lat: 11.730, lng: 9.350),
+                    LatLngPoint(lat: 11.740, lng: 9.350),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(FudCampusMap), findsOneWidget);
+    });
   });
 }

@@ -277,7 +277,14 @@ class FudApiClient {
     await tokenStorage.clearTokens();
   }
 
-  // --- Campus Places & Fares ---
+  // --- Campus & Off-Campus Zones, Places & Fares ---
+  Future<List<CampusZone>> listCampusZones() async {
+    final res = await _dio.get<List<dynamic>>('/campus/zones');
+    return (res.data ?? const [])
+        .map((e) => CampusZone.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<List<CampusPlace>> listCampusPlaces({String? query, bool quickOnly = false}) async {
     final res = await _dio.get<List<dynamic>>(
       '/campus/places',
