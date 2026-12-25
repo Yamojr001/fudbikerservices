@@ -18,27 +18,37 @@ class FudSplashScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: FudColors.primaryDark,
+      backgroundColor: const Color(0xFF083A18),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
           child: Column(
             children: [
               const Spacer(flex: 3),
-              Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  color: FudColors.accent,
-                  borderRadius: BorderRadius.circular(FudTheme.radiusMd),
-                ),
-                child: const Icon(
-                  Icons.two_wheeler,
-                  size: 38,
-                  color: FudColors.onAccent,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: Image.asset(
+                  'assets/images/fud_logo.png',
+                  package: 'fud_core',
+                  width: 118,
+                  height: 118,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => Container(
+                    width: 88,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      color: FudColors.accent,
+                      borderRadius: BorderRadius.circular(FudTheme.radiusMd),
+                    ),
+                    child: const Icon(
+                      Icons.two_wheeler,
+                      size: 44,
+                      color: FudColors.onAccent,
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               Text(
                 'FUD BIKE',
                 style: FudTypography.headlineMd(color: FudColors.onPrimaryDark),
