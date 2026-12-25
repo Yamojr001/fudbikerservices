@@ -3,6 +3,7 @@ export 'api/token_storage.dart';
 export 'auth/biometric_auth_service.dart';
 export 'config/app_config.dart';
 export 'map/fud_campus_map.dart';
+export 'map/fud_route_service.dart';
 export 'models/models.dart';
 export 'motion/motion_recorder.dart';
 export 'motion/motion_sample.dart';

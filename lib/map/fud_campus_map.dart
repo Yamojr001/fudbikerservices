@@ -1,13 +1,21 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../models/models.dart';
 import '../theme/fud_colors.dart';
+import 'fud_route_service.dart';
 
 enum CampusMapLayerStyle {
   street,
   satellite,
+}
+
+enum CampusRoutePhase {
+  none,
+  approachingPickup,
+  inProgressTrip,
 }
 
 /// High-accuracy live GPS map for FUD Dutse and off-campus Nigeria areas:
@@ -29,6 +37,8 @@ class FudCampusMap extends StatefulWidget {
     this.onCandidateRiderSelected,
     this.demandZones = const [],
     this.motionTrail = const [],
+    this.routePhase = CampusRoutePhase.none,
+    this.showUserAsBike = false,
     this.pickupPoint,
     this.dropoffPoint,
     this.liveBikerLocation,
@@ -60,6 +70,8 @@ class FudCampusMap extends StatefulWidget {
   final ValueChanged<CandidateRider>? onCandidateRiderSelected;
   final List<DemandZone> demandZones;
   final List<LatLng> motionTrail;
+  final CampusRoutePhase routePhase;
+  final bool showUserAsBike;
   final LatLng? pickupPoint;
   final LatLng? dropoffPoint;
   final LiveBikerLocation? liveBikerLocation;
@@ -86,6 +98,8 @@ class _FudCampusMapState extends State<FudCampusMap> {
   bool _hasCenteredOnUser = false;
   bool _followingUser = true;
   bool _mapReady = false;
+  List<LatLng> _directionRoute = const [];
+  String? _lastRouteSignature;
 
   @override
   void initState() {
@@ -93,6 +107,72 @@ class _FudCampusMapState extends State<FudCampusMap> {
     _controller = widget.mapController ?? MapController();
     _layerStyle = widget.initialLayer;
     _followingUser = widget.autoFollowUser;
+    _syncDirectionRoute();
+  }
+
+  ({LatLng from, LatLng to})? _resolveRouteEndpoints() {
+    final bikerPos = widget.liveBikerLocation != null
+        ? LatLng(widget.liveBikerLocation!.lat, widget.liveBikerLocation!.lng)
+        : (widget.showUserAsBike ? widget.userLocation : null);
+
+    switch (widget.routePhase) {
+      case CampusRoutePhase.approachingPickup:
+        final from = bikerPos ?? widget.pickupPoint;
+        final to = widget.pickupPoint;
+        if (from == null || to == null) return null;
+        return (from: from, to: to);
+      case CampusRoutePhase.inProgressTrip:
+        final from = bikerPos ?? widget.pickupPoint;
+        final to = widget.dropoffPoint;
+        if (from == null || to == null) return null;
+        return (from: from, to: to);
+      case CampusRoutePhase.none:
+        return null;
+    }
+  }
+
+  void _syncDirectionRoute() {
+    final endpoints = _resolveRouteEndpoints();
+    if (endpoints == null) {
+      if (_directionRoute.isNotEmpty) {
+        setState(() {
+          _directionRoute = const [];
+          _lastRouteSignature = null;
+        });
+      }
+      return;
+    }
+
+    String q(double v) => (v * 2500).round().toString();
+    final sig =
+        '${widget.routePhase.name}:${q(endpoints.from.latitude)},${q(endpoints.from.longitude)}->${q(endpoints.to.latitude)},${q(endpoints.to.longitude)}';
+    if (sig == _lastRouteSignature) return;
+    _lastRouteSignature = sig;
+
+    // Immediately show direct segment while OSRM road route resolves
+    if (_directionRoute.isEmpty) {
+      _directionRoute = [endpoints.from, endpoints.to];
+    }
+
+    unawaited(
+      FudRouteService.fetchRoadRoute(
+        endpoints.from,
+        endpoints.to,
+        allowNetwork: widget.useNetworkTiles,
+      ).then((pts) {
+        if (!mounted || _lastRouteSignature != sig) return;
+        setState(() => _directionRoute = pts);
+      }),
+    );
+  }
+
+  double _bearingRadians(LatLng a, LatLng b) {
+    final lat1 = a.latitude * math.pi / 180.0;
+    final lat2 = b.latitude * math.pi / 180.0;
+    final dLng = (b.longitude - a.longitude) * math.pi / 180.0;
+    final y = math.sin(dLng) * math.cos(lat2);
+    final x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(dLng);
+    return math.atan2(y, x);
   }
 
   double _zoomForAccuracy(double? accuracyMeters) {
@@ -100,6 +180,43 @@ class _FudCampusMapState extends State<FudCampusMap> {
     if (accuracyMeters <= 300) return 15.2;
     if (accuracyMeters <= 1500) return 13.8;
     return 12.5;
+  }
+
+  List<Marker> _buildDirectionArrows() {
+    if (_directionRoute.length < 2) return const [];
+    final isApproaching = widget.routePhase == CampusRoutePhase.approachingPickup;
+    final arrows = <Marker>[];
+    for (final frac in const [0.28, 0.52, 0.76]) {
+      final idx = ((_directionRoute.length - 1) * frac)
+          .floor()
+          .clamp(0, _directionRoute.length - 2);
+      final a = _directionRoute[idx];
+      final b = _directionRoute[idx + 1];
+      if (a.latitude == b.latitude && a.longitude == b.longitude) continue;
+      final mid = LatLng(
+        (a.latitude + b.latitude) / 2,
+        (a.longitude + b.longitude) / 2,
+      );
+      arrows.add(
+        Marker(
+          point: mid,
+          width: 22,
+          height: 22,
+          child: Transform.rotate(
+            angle: _bearingRadians(a, b),
+            child: Container(
+              decoration: BoxDecoration(
+                color: isApproaching ? const Color(0xFFB45309) : const Color(0xFF0B5D1E),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 1.5),
+              ),
+              child: const Icon(Icons.navigation, size: 12, color: Colors.white),
+            ),
+          ),
+        ),
+      );
+    }
+    return arrows;
   }
 
   @override
@@ -121,6 +238,8 @@ class _FudCampusMapState extends State<FudCampusMap> {
         _moveCameraSafely(nextUser, currentZoom < 11.0 ? targetZoom : currentZoom);
       }
     }
+
+    _syncDirectionRoute();
   }
 
   void _moveCameraSafely(LatLng target, double zoom) {
@@ -310,48 +429,63 @@ class _FudCampusMapState extends State<FudCampusMap> {
           ),
         ),
 
-      // Pickup marker (when distinct from live blue dot or no GPS fix yet)
+      // Pickup / Passenger marker (Human head icon)
       if (widget.pickupPoint != null)
         Marker(
           point: widget.pickupPoint!,
-          width: 28,
-          height: 28,
-          child: Container(
-            decoration: BoxDecoration(
-              color: FudColors.primary.withValues(alpha: 0.2),
-              shape: BoxShape.circle,
-            ),
-            padding: const EdgeInsets.all(6),
-            child: Container(
-              decoration: BoxDecoration(
-                color: FudColors.primary,
-                shape: BoxShape.circle,
-                border: Border.all(color: FudColors.surface, width: 2.5),
-              ),
-            ),
-          ),
-        ),
-
-      // Drop-off marker
-      if (widget.dropoffPoint != null)
-        Marker(
-          point: widget.dropoffPoint!,
-          width: 32,
-          height: 32,
-          child: const Icon(Icons.location_on, size: 30, color: FudColors.accent),
-        ),
-
-      // Live User GPS Blue Dot (renders above pickup/place pins so user always sees themselves)
-      if (widget.userLocation != null)
-        Marker(
-          point: widget.userLocation!,
-          width: 22,
-          height: 22,
+          width: 36,
+          height: 36,
           child: Container(
             decoration: BoxDecoration(
               color: const Color(0xFF1A73E8),
               shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 3),
+              border: Border.all(color: Colors.white, width: 2.5),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+            child: const Icon(Icons.face_rounded, size: 20, color: Colors.white),
+          ),
+        ),
+
+      // Drop-off destination marker
+      if (widget.dropoffPoint != null)
+        Marker(
+          point: widget.dropoffPoint!,
+          width: 34,
+          height: 34,
+          child: Container(
+            decoration: BoxDecoration(
+              color: FudColors.primary,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2.5),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+            child: const Icon(Icons.flag_rounded, size: 18, color: Colors.white),
+          ),
+        ),
+
+      // Live User GPS Marker (Human head icon for student, Bike icon for biker)
+      if (widget.userLocation != null)
+        Marker(
+          point: widget.userLocation!,
+          width: 34,
+          height: 34,
+          child: Container(
+            decoration: BoxDecoration(
+              color: widget.showUserAsBike ? FudColors.primaryDark : const Color(0xFF1A73E8),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2.5),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x4D1A73E8),
@@ -360,27 +494,41 @@ class _FudCampusMapState extends State<FudCampusMap> {
                 ),
               ],
             ),
-          ),
-        ),
-
-      // Active matched biker marker with live heading rotation
-      if (widget.liveBikerLocation != null)
-        Marker(
-          point: LatLng(widget.liveBikerLocation!.lat, widget.liveBikerLocation!.lng),
-          width: 36,
-          height: 36,
-          child: Transform.rotate(
-            angle: widget.liveBikerLocation!.headingDeg * math.pi / 180.0,
-            child: Container(
-              decoration: BoxDecoration(
-                color: FudColors.accent,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: FudColors.onAccent, width: 2),
-              ),
-              child: const Icon(Icons.navigation, size: 20, color: FudColors.onAccent),
+            child: Icon(
+              widget.showUserAsBike ? Icons.two_wheeler : Icons.face_rounded,
+              size: 18,
+              color: widget.showUserAsBike ? FudColors.accent : Colors.white,
             ),
           ),
         ),
+
+      // Active matched biker marker (Bike icon)
+      if (widget.liveBikerLocation != null)
+        Marker(
+          point: LatLng(widget.liveBikerLocation!.lat, widget.liveBikerLocation!.lng),
+          width: 40,
+          height: 40,
+          child: Container(
+            decoration: BoxDecoration(
+              color: widget.routePhase == CampusRoutePhase.inProgressTrip
+                  ? const Color(0xFF16A34A)
+                  : const Color(0xFFF59E0B),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2.5),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x40000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+            child: const Icon(Icons.two_wheeler, size: 22, color: Colors.white),
+          ),
+        ),
+
+      // Marked directional arrows along the active road route (like Google Maps)
+      ..._buildDirectionArrows(),
     ];
 
     final zonePolygons = <Polygon>[
@@ -428,12 +576,21 @@ class _FudCampusMapState extends State<FudCampusMap> {
         ),
     ];
 
+    final isApproaching = widget.routePhase == CampusRoutePhase.approachingPickup;
     final polylines = <Polyline>[
       if (widget.motionTrail.length >= 2)
         Polyline(
           points: widget.motionTrail,
-          strokeWidth: 4.5,
-          color: FudColors.primary,
+          strokeWidth: 4.0,
+          color: FudColors.primary.withValues(alpha: 0.45),
+        ),
+      if (_directionRoute.length >= 2)
+        Polyline(
+          points: _directionRoute,
+          strokeWidth: 6.0,
+          color: isApproaching ? const Color(0xFFF59E0B) : const Color(0xFF16A34A),
+          borderStrokeWidth: 2.5,
+          borderColor: isApproaching ? const Color(0xFFB45309) : const Color(0xFF0B5D1E),
         ),
     ];
 
