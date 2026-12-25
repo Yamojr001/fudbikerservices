@@ -20,6 +20,7 @@ export 'widgets/fud_google_mark.dart';
 export 'widgets/fud_quick_unlock_screen.dart';
 export 'widgets/fud_rate_rider_sheet.dart';
 export 'widgets/fud_report_sheet.dart';
+export 'widgets/fud_ringtone_settings_card.dart';
 export 'widgets/fud_security_login_card.dart';
 export 'widgets/fud_splash_screen.dart';
 export 'widgets/fud_transactions_screen.dart';

@@ -1,28 +1,85 @@
 import 'dart:async';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Plays real audible native ringtones + high-priority local notifications
-/// (both foreground AND background) when:
-/// - A passenger selects a biker / an incoming trip offer arrives (looping ringtone until accepted/declined)
-/// - A driver accepts or arrives near the student's pickup point (clear audible alert)
+/// Plays a real embedded ringtone WAV asset via `audioplayers` + high-priority OS notifications
+/// (both foreground AND background) with a user-controllable Sound On/Off setting.
 class FudAlertService {
-  FudAlertService();
+  FudAlertService({FlutterSecureStorage? storage})
+      : _storage = storage ?? const FlutterSecureStorage();
 
   static const _channelId = 'fud_bike_ring_alerts_v2';
   static const _channelName = 'FUD Bike Ride & Arrival Ringtone';
   static const _channelDesc =
       'Audible ringtone alerts when a driver is selected or arrives nearby.';
+  static const _soundPrefKey = 'fud_ringtone_sound_enabled_v1';
 
+  final FlutterSecureStorage _storage;
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
-  final FlutterRingtonePlayer _ringtonePlayer = FlutterRingtonePlayer();
+  AudioPlayer? _player;
   bool _initialized = false;
+  bool _soundEnabled = true;
+  bool _soundPrefLoaded = false;
   int _nextId = 100;
   Timer? _autoStopTimer;
 
+  bool get soundEnabled => _soundEnabled;
+
+  Future<bool> loadSoundEnabled() async {
+    if (_soundPrefLoaded) return _soundEnabled;
+    try {
+      final raw = await _storage.read(key: _soundPrefKey);
+      if (raw != null) {
+        _soundEnabled = raw != 'false';
+      }
+    } catch (_) {
+      // Default to enabled in headless tests
+    }
+    _soundPrefLoaded = true;
+    return _soundEnabled;
+  }
+
+  Future<void> setSoundEnabled(bool enabled) async {
+    _soundEnabled = enabled;
+    _soundPrefLoaded = true;
+    if (!enabled) {
+      await stopRing();
+    }
+    try {
+      await _storage.write(key: _soundPrefKey, value: enabled ? 'true' : 'false');
+    } catch (_) {}
+  }
+
+  AudioPlayer _ensurePlayer() {
+    if (_player != null) return _player!;
+    final p = AudioPlayer();
+    p.audioCache = AudioCache(prefix: 'packages/fud_core/assets/');
+    unawaited(
+      p.setAudioContext(
+        AudioContext(
+          iOS: AudioContextIOS(
+            category: AVAudioSessionCategory.playback,
+            options: const {AVAudioSessionOptions.mixWithOthers},
+          ),
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: false,
+            stayAwake: true,
+            contentType: AndroidContentType.sonification,
+            usageType: AndroidUsageType.alarm,
+            audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+          ),
+        ),
+      ).catchError((_) {}),
+    );
+    _player = p;
+    return p;
+  }
+
   Future<void> ensureInitialized() async {
+    await loadSoundEnabled();
     if (_initialized || kIsWeb) return;
     try {
       const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -65,85 +122,95 @@ class FudAlertService {
     }
   }
 
-  /// Plays a real audible native ringtone + high-priority notification (foreground & background).
-  /// When [looping] is true (e.g. incoming biker ride offer), rings continuously until [stopRing]
-  /// is called or [autoStopAfter] elapses.
+  /// Plays the embedded ringtone audio (foreground & background) + high-priority notification.
+  /// Respects the user's [soundEnabled] setting from Profile/Settings.
   Future<void> ringAlert({
     required String title,
     required String body,
     bool looping = false,
-    Duration autoStopAfter = const Duration(seconds: 6),
+    Duration autoStopAfter = const Duration(seconds: 5),
   }) async {
+    await loadSoundEnabled();
     _autoStopTimer?.cancel();
 
     try {
       await HapticFeedback.heavyImpact();
     } catch (_) {}
 
-    if (!kIsWeb) {
-      // 1. Play real native ringtone / notification sound (works in foreground & background on Android & iOS)
+    if (_soundEnabled) {
       try {
-        if (looping) {
-          await _ringtonePlayer.playRingtone(
-            looping: true,
-            volume: 1.0,
-            asAlarm: true,
-          );
-        } else {
-          await _ringtonePlayer.play(
-            android: AndroidSounds.ringtone,
-            ios: IosSounds.triTone,
-            looping: false,
-            volume: 1.0,
-            asAlarm: false,
-          );
-        }
-        _autoStopTimer = Timer(autoStopAfter, () {
-          stopRing();
-        });
-      } catch (_) {
-        // Ignore in headless unit tests where platform channels are absent
+        final player = _ensurePlayer();
+        await player.stop();
+        await player.setReleaseMode(ReleaseMode.loop);
+        await player.setVolume(1.0);
+        await player.play(AssetSource('sounds/fud_ringtone.wav'));
+        _autoStopTimer = Timer(
+          looping ? autoStopAfter : const Duration(milliseconds: 4200),
+          () {
+            stopRing();
+          },
+        );
+      } catch (e) {
+        debugPrint('[FudAlertService] Audio playback skipped: $e');
       }
+    }
 
-      // 2. Also fire a high-priority OS notification so it wakes & rings when app is backgrounded
-      await ensureInitialized();
-      if (_initialized) {
-        try {
-          final id = _nextId++;
-          await _plugin.show(
-            id,
-            title,
-            body,
-            NotificationDetails(
-              android: AndroidNotificationDetails(
-                _channelId,
-                _channelName,
-                channelDescription: _channelDesc,
-                importance: Importance.max,
-                priority: Priority.max,
-                category: AndroidNotificationCategory.call,
-                playSound: true,
-                enableVibration: true,
-                vibrationPattern: Int64List.fromList([0, 450, 250, 450, 250, 450]),
-                sound: const UriAndroidNotificationSound('content://settings/system/ringtone'),
-                audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
-                visibility: NotificationVisibility.public,
-                fullScreenIntent: true,
-              ),
-              iOS: const DarwinNotificationDetails(
-                presentAlert: true,
-                presentBanner: true,
-                presentList: true,
-                presentBadge: true,
-                presentSound: true,
-                interruptionLevel: InterruptionLevel.timeSensitive,
-              ),
-            ),
-          );
-        } catch (_) {
-          // Non-fatal if OS blocked notifications
-        }
-      }
+    if (kIsWeb) return;
+    await ensureInitialized();
+    if (!_initialized) return;
+
+    try {
+      final id = _nextId++;
+      await _plugin.show(
+        id,
+        title,
+        body,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            _channelId,
+            _channelName,
+            channelDescription: _channelDesc,
+            importance: Importance.max,
+            priority: Priority.max,
+            category: AndroidNotificationCategory.call,
+            playSound: _soundEnabled,
+            enableVibration: true,
+            vibrationPattern: Int64List.fromList([0, 450, 250, 450, 250, 450]),
+            sound: _soundEnabled
+                ? const UriAndroidNotificationSound('content://settings/system/ringtone')
+                : null,
+            audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+            visibility: NotificationVisibility.public,
+            fullScreenIntent: true,
+          ),
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentBanner: true,
+            presentList: true,
+            presentBadge: true,
+            presentSound: _soundEnabled,
+            interruptionLevel: InterruptionLevel.timeSensitive,
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('[FudAlertService] Local notification skipped: $e');
+    }
+  }
+
+  /// Plays a short 2.2s ringtone preview from the Settings screen.
+  Future<void> testRingtone() async {
+    await loadSoundEnabled();
+    if (!_soundEnabled) return;
+    _autoStopTimer?.cancel();
+    try {
+      final player = _ensurePlayer();
+      await player.stop();
+      await player.setReleaseMode(ReleaseMode.stop);
+      await player.setVolume(1.0);
+      await player.play(AssetSource('sounds/fud_ringtone.wav'));
+    } catch (e) {
+      debugPrint('[FudAlertService] Test ringtone skipped: $e');
     }
   }
 
@@ -151,9 +218,8 @@ class FudAlertService {
   Future<void> stopRing() async {
     _autoStopTimer?.cancel();
     _autoStopTimer = null;
-    if (kIsWeb) return;
     try {
-      await _ringtonePlayer.stop();
+      await _player?.stop();
     } catch (_) {}
   }
 }
