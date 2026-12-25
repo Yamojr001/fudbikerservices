@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../utils/naira_formatter.dart';
+import '../widgets/fud_bike_loader.dart';
 import 'fud_colors.dart';
 import 'fud_theme.dart';
 import 'fud_typography.dart';
@@ -290,13 +291,13 @@ class FudStateView extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (_mode == _FudStateMode.loading) ...[
-              const SizedBox(
-                width: 28,
-                height: 28,
-                child: CircularProgressIndicator(strokeWidth: 2.5, color: FudColors.primary),
-              ),
+              const FudBikeLoader(),
               const SizedBox(height: 12),
-              Text(message, style: FudTypography.bodyMd(color: FudColors.onSurfaceVariant)),
+              Text(
+                message,
+                style: FudTypography.bodyMd(color: FudColors.onSurfaceVariant),
+                textAlign: TextAlign.center,
+              ),
             ] else ...[
               Icon(
                 _mode == _FudStateMode.error ? Icons.wifi_off : Icons.inbox_outlined,
