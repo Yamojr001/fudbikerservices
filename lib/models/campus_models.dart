@@ -174,3 +174,61 @@ class DemandZone {
   factory DemandZone.fromJson(Map<String, dynamic> json) => _$DemandZoneFromJson(json);
   Map<String, dynamic> toJson() => _$DemandZoneToJson(this);
 }
+
+/// Candidate campus rider shown to a passenger after choosing Pickup and Destination.
+/// Includes both immediately AVAILABLE riders and FINISHING_SOON riders dropping off nearby.
+class CandidateRider {
+  const CandidateRider({
+    required this.bikerId,
+    required this.fullName,
+    required this.plateNumber,
+    required this.ratingAvg,
+    required this.completedTripsCount,
+    required this.lat,
+    required this.lng,
+    required this.headingDeg,
+    required this.speedMps,
+    required this.motionState,
+    required this.distanceMeters,
+    required this.etaMinutes,
+    required this.availabilityStatus,
+    this.securityBadgeNo,
+    this.finishingDropoffLabel,
+  });
+
+  final String bikerId;
+  final String fullName;
+  final String plateNumber;
+  final String? securityBadgeNo;
+  final double ratingAvg;
+  final int completedTripsCount;
+  final double lat;
+  final double lng;
+  final double headingDeg;
+  final double speedMps;
+  final String motionState;
+  final int distanceMeters;
+  final int etaMinutes;
+  final String availabilityStatus; // 'AVAILABLE' or 'FINISHING_SOON'
+  final String? finishingDropoffLabel;
+
+  bool get isFinishingSoon => availabilityStatus == 'FINISHING_SOON';
+
+  factory CandidateRider.fromJson(Map<String, dynamic> json) => CandidateRider(
+        bikerId: json['bikerId'] as String,
+        fullName: (json['fullName'] as String?) ?? 'Verified Biker',
+        plateNumber: (json['plateNumber'] as String?) ?? 'FUD',
+        securityBadgeNo: json['securityBadgeNo'] as String?,
+        ratingAvg: (json['ratingAvg'] as num?)?.toDouble() ?? 5.0,
+        completedTripsCount: (json['completedTripsCount'] as num?)?.toInt() ?? 0,
+        lat: (json['lat'] as num).toDouble(),
+        lng: (json['lng'] as num).toDouble(),
+        headingDeg: (json['headingDeg'] as num?)?.toDouble() ?? 0.0,
+        speedMps: (json['speedMps'] as num?)?.toDouble() ?? 0.0,
+        motionState: (json['motionState'] as String?) ?? 'STATIONARY',
+        distanceMeters: (json['distanceMeters'] as num?)?.toInt() ?? 0,
+        etaMinutes: (json['etaMinutes'] as num?)?.toInt() ?? 3,
+        availabilityStatus: (json['availabilityStatus'] as String?) ?? 'AVAILABLE',
+        finishingDropoffLabel: json['finishingDropoffLabel'] as String?,
+      );
+}

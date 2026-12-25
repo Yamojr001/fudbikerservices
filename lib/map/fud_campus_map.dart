@@ -24,6 +24,9 @@ class FudCampusMap extends StatefulWidget {
     this.zones = const [],
     this.places = const [],
     this.nearbyBikes = const [],
+    this.candidateRiders = const [],
+    this.selectedCandidateBikerId,
+    this.onCandidateRiderSelected,
     this.demandZones = const [],
     this.motionTrail = const [],
     this.pickupPoint,
@@ -52,6 +55,9 @@ class FudCampusMap extends StatefulWidget {
   final List<CampusZone> zones;
   final List<CampusPlace> places;
   final List<NearbyBikeMarker> nearbyBikes;
+  final List<CandidateRider> candidateRiders;
+  final String? selectedCandidateBikerId;
+  final ValueChanged<CandidateRider>? onCandidateRiderSelected;
   final List<DemandZone> demandZones;
   final List<LatLng> motionTrail;
   final LatLng? pickupPoint;
@@ -235,8 +241,58 @@ class _FudCampusMapState extends State<FudCampusMap> {
           ),
         ),
 
-      // Nearby anonymized online bikes
-      for (final bike in widget.nearbyBikes)
+      // Selectable top-5 candidate riders (with live movement, rating & ETA)
+      for (final rider in widget.candidateRiders)
+        Marker(
+          point: LatLng(rider.lat, rider.lng),
+          width: 78,
+          height: 44,
+          alignment: Alignment.center,
+          child: GestureDetector(
+            onTap: widget.onCandidateRiderSelected == null
+                ? null
+                : () => widget.onCandidateRiderSelected!(rider),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: rider.bikerId == widget.selectedCandidateBikerId
+                        ? FudColors.accent
+                        : FudColors.primaryDark,
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: Colors.white, width: 1.2),
+                  ),
+                  child: Text(
+                    '★${rider.ratingAvg.toStringAsFixed(1)} · ${rider.etaMinutes}m',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      color: rider.bikerId == widget.selectedCandidateBikerId
+                          ? FudColors.onAccent
+                          : Colors.white,
+                    ),
+                  ),
+                ),
+                Transform.rotate(
+                  angle: rider.headingDeg * math.pi / 180.0,
+                  child: Icon(
+                    Icons.two_wheeler,
+                    size: 18,
+                    color: rider.bikerId == widget.selectedCandidateBikerId
+                        ? FudColors.accent
+                        : FudColors.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+      // Nearby anonymized online bikes (hidden when detailed candidate riders are shown)
+      if (widget.candidateRiders.isEmpty)
+        for (final bike in widget.nearbyBikes)
         Marker(
           point: LatLng(bike.lat, bike.lng),
           width: 28,

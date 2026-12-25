@@ -441,6 +441,53 @@ class FudApiClient {
     return rawList.map((e) => NearbyBikeMarker.fromJson(e as Map<String, dynamic>)).toList();
   }
 
+  Future<List<CandidateRider>> getCandidateBikers({
+    required double lat,
+    required double lng,
+    int limit = 5,
+  }) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '/campus/candidate-bikers',
+      queryParameters: {
+        'lat': lat.toStringAsFixed(7),
+        'lng': lng.toStringAsFixed(7),
+        'limit': limit,
+      },
+    );
+    final rawList = (res.data?['riders'] as List<dynamic>?) ?? const [];
+    return rawList.map((e) => CandidateRider.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<void> rateTrip({
+    required String tripId,
+    required int rating,
+    String? note,
+  }) async {
+    await _dio.post<void>(
+      '/trips/$tripId/rate',
+      data: {
+        'rating': rating,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      },
+    );
+  }
+
+  Future<void> reportTripIncident({
+    required String tripId,
+    required String description,
+    double? lat,
+    double? lng,
+  }) async {
+    await _dio.post<void>(
+      '/trips/$tripId/report',
+      data: {
+        'description': description.trim(),
+        'lat': ?lat,
+        'lng': ?lng,
+      },
+    );
+  }
+
   // --- Trips & Motion Telemetry ---
   Future<TripModel?> getActiveTrip() async {
     final res = await _dio.get<Map<String, dynamic>>('/trips/active');
