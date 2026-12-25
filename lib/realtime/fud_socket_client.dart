@@ -40,6 +40,7 @@ class FudSocketClient {
   final _tripOfferController = StreamController<IncomingTripOffer>.broadcast();
   final _walletUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
   final _suspendedController = StreamController<String>.broadcast();
+  final _catalogUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<SocketConnectionStatus> get statusStream => _statusController.stream;
   Stream<Map<String, dynamic>> get tripEventStream => _tripEventController.stream;
@@ -47,6 +48,9 @@ class FudSocketClient {
   Stream<IncomingTripOffer> get tripOfferStream => _tripOfferController.stream;
   Stream<Map<String, dynamic>> get walletUpdatedStream => _walletUpdatedController.stream;
   Stream<String> get suspendedStream => _suspendedController.stream;
+
+  /// Fires whenever Super Admin adds, edits or removes zones, places or fares.
+  Stream<Map<String, dynamic>> get catalogUpdatedStream => _catalogUpdatedController.stream;
 
   bool get isConnected => _socket?.connected == true;
 
@@ -151,6 +155,10 @@ class FudSocketClient {
       }
     });
 
+    socket.on('catalog:updated', (data) {
+      _catalogUpdatedController.add(data is Map ? Map<String, dynamic>.from(data) : const {});
+    });
+
     socket.on('account:suspended', (data) {
       final reason = (data is Map ? data['reason']?.toString() : null) ??
           'Account suspended by FUD Security';
@@ -205,5 +213,6 @@ class FudSocketClient {
     _tripOfferController.close();
     _walletUpdatedController.close();
     _suspendedController.close();
+    _catalogUpdatedController.close();
   }
 }
