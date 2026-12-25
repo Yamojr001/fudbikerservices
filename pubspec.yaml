@@ -13,6 +13,7 @@ dependencies:
   dio: ^5.8.0+1
   flutter_local_notifications: ^18.0.1
   flutter_map: ^8.1.1
+  flutter_ringtone_player: ^4.0.0+4
   flutter_riverpod: ^2.6.1
   flutter_secure_storage: ^9.2.4
   google_fonts: ^6.2.1
