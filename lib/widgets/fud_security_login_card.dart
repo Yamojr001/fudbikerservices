@@ -65,12 +65,6 @@ class _FudSecurityLoginCardState extends ConsumerState<FudSecurityLoginCard> {
   }
 
   Future<void> _openPinDialog() async {
-    final currentCtrl = TextEditingController();
-    final pinCtrl = TextEditingController();
-    final confirmCtrl = TextEditingController();
-    String? dialogError;
-    bool saving = false;
-
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -78,128 +72,8 @@ class _FudSecurityLoginCardState extends ConsumerState<FudSecurityLoginCard> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(FudTheme.radiusMd)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            20,
-            20,
-            MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                _hasPin ? 'Change Login PIN' : 'Set Login PIN',
-                style: FudTypography.headlineSm(),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Use a 4 to 6 digit PIN to sign in quickly without waiting for Email OTP.',
-                style: FudTypography.bodySm(),
-              ),
-              const SizedBox(height: 14),
-              if (dialogError != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: FudColors.dangerContainer,
-                    borderRadius: BorderRadius.circular(FudTheme.radiusSm),
-                    border: Border.all(color: FudColors.danger),
-                  ),
-                  child: Text(
-                    dialogError!,
-                    style: FudTypography.bodySm(color: FudColors.onDangerContainer),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (_hasPin) ...[
-                TextField(
-                  controller: currentCtrl,
-                  keyboardType: TextInputType.number,
-                  obscureText: true,
-                  maxLength: 6,
-                  decoration: const InputDecoration(
-                    labelText: 'Current PIN',
-                    counterText: '',
-                  ),
-                ),
-                const SizedBox(height: 10),
-              ],
-              TextField(
-                controller: pinCtrl,
-                keyboardType: TextInputType.number,
-                obscureText: true,
-                maxLength: 6,
-                decoration: const InputDecoration(
-                  labelText: 'New PIN (4–6 digits)',
-                  counterText: '',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: confirmCtrl,
-                keyboardType: TextInputType.number,
-                obscureText: true,
-                maxLength: 6,
-                decoration: const InputDecoration(
-                  labelText: 'Confirm New PIN',
-                  counterText: '',
-                ),
-              ),
-              const SizedBox(height: 16),
-              FudPrimaryButton(
-                label: _hasPin ? 'Update Login PIN' : 'Save Login PIN',
-                icon: Icons.pin,
-                isLoading: saving,
-                onPressed: () async {
-                  final pin = pinCtrl.text.trim();
-                  final confirm = confirmCtrl.text.trim();
-                  if (!RegExp(r'^\d{4,6}$').hasMatch(pin)) {
-                    setSheetState(() => dialogError = 'Enter 4 to 6 numeric digits.');
-                    return;
-                  }
-                  if (pin != confirm) {
-                    setSheetState(() => dialogError = 'PINs do not match.');
-                    return;
-                  }
-                  setSheetState(() {
-                    saving = true;
-                    dialogError = null;
-                  });
-                  try {
-                    await ref.read(fudApiClientProvider).setLoginPin(
-                          pin: pin,
-                          currentPin: _hasPin ? currentCtrl.text.trim() : null,
-                        );
-                    if (ctx.mounted) Navigator.of(ctx).pop(true);
-                  } on DioException catch (e) {
-                    final msg = (e.response?.data is Map)
-                        ? e.response!.data['message']?.toString()
-                        : null;
-                    setSheetState(() {
-                      saving = false;
-                      dialogError = msg ?? 'Could not save PIN. Check your connection.';
-                    });
-                  } catch (_) {
-                    setSheetState(() {
-                      saving = false;
-                      dialogError = 'Could not save PIN. Please retry.';
-                    });
-                  }
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
+      builder: (_) => _SetLoginPinSheet(hasPin: _hasPin),
     );
-
-    currentCtrl.dispose();
-    pinCtrl.dispose();
-    confirmCtrl.dispose();
 
     if (saved == true && mounted) {
       setState(() => _hasPin = true);
@@ -326,6 +200,152 @@ class _FudSecurityLoginCardState extends ConsumerState<FudSecurityLoginCard> {
               onChanged: _toggleAppLock,
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SetLoginPinSheet extends ConsumerStatefulWidget {
+  const _SetLoginPinSheet({required this.hasPin});
+
+  final bool hasPin;
+
+  @override
+  ConsumerState<_SetLoginPinSheet> createState() => _SetLoginPinSheetState();
+}
+
+class _SetLoginPinSheetState extends ConsumerState<_SetLoginPinSheet> {
+  final _currentCtrl = TextEditingController();
+  final _pinCtrl = TextEditingController();
+  final _confirmCtrl = TextEditingController();
+  String? _dialogError;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _currentCtrl.dispose();
+    _pinCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final pin = _pinCtrl.text.trim();
+    final confirm = _confirmCtrl.text.trim();
+    if (!RegExp(r'^\d{4,6}$').hasMatch(pin)) {
+      setState(() => _dialogError = 'Enter 4 to 6 numeric digits.');
+      return;
+    }
+    if (pin != confirm) {
+      setState(() => _dialogError = 'PINs do not match.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _dialogError = null;
+    });
+    try {
+      await ref.read(fudApiClientProvider).setLoginPin(
+            pin: pin,
+            currentPin: widget.hasPin ? _currentCtrl.text.trim() : null,
+          );
+      if (mounted) Navigator.of(context).pop(true);
+    } on DioException catch (e) {
+      final msg = (e.response?.data is Map) ? e.response!.data['message']?.toString() : null;
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _dialogError = msg ?? 'Could not save PIN. Check your connection.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _dialogError = 'Could not save PIN. Please retry.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.hasPin ? 'Change Login PIN' : 'Set Login PIN',
+            style: FudTypography.headlineSm(),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Use a 4 to 6 digit PIN to sign in quickly without waiting for Email OTP.',
+            style: FudTypography.bodySm(),
+          ),
+          const SizedBox(height: 14),
+          if (_dialogError != null) ...[
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: FudColors.dangerContainer,
+                borderRadius: BorderRadius.circular(FudTheme.radiusSm),
+                border: Border.all(color: FudColors.danger),
+              ),
+              child: Text(
+                _dialogError!,
+                style: FudTypography.bodySm(color: FudColors.onDangerContainer),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (widget.hasPin) ...[
+            TextField(
+              controller: _currentCtrl,
+              keyboardType: TextInputType.number,
+              obscureText: true,
+              maxLength: 6,
+              decoration: const InputDecoration(
+                labelText: 'Current PIN',
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          TextField(
+            controller: _pinCtrl,
+            keyboardType: TextInputType.number,
+            obscureText: true,
+            maxLength: 6,
+            decoration: const InputDecoration(
+              labelText: 'New PIN (4–6 digits)',
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _confirmCtrl,
+            keyboardType: TextInputType.number,
+            obscureText: true,
+            maxLength: 6,
+            decoration: const InputDecoration(
+              labelText: 'Confirm New PIN',
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: 16),
+          FudPrimaryButton(
+            label: widget.hasPin ? 'Update Login PIN' : 'Save Login PIN',
+            icon: Icons.pin,
+            isLoading: _saving,
+            onPressed: _submit,
+          ),
         ],
       ),
     );

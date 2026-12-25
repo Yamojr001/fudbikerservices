@@ -35,6 +35,7 @@ class FudCampusMap extends StatefulWidget {
     this.autoFollowUser = true,
     this.onRequestCurrentLocation,
     this.onPlaceSelected,
+    this.onZoneSelected,
     this.onMapTap,
     this.mapController,
     this.showLayerToggle = true,
@@ -62,6 +63,7 @@ class FudCampusMap extends StatefulWidget {
   final bool autoFollowUser;
   final VoidCallback? onRequestCurrentLocation;
   final ValueChanged<CampusPlace>? onPlaceSelected;
+  final ValueChanged<CampusZone>? onZoneSelected;
   final ValueChanged<LatLng>? onMapTap;
   final MapController? mapController;
   final bool showLayerToggle;
@@ -137,7 +139,56 @@ class _FudCampusMapState extends State<FudCampusMap> {
 
   @override
   Widget build(BuildContext context) {
+    final placeNamesLower = widget.places.map((p) => p.name.trim().toLowerCase()).toSet();
+
     final markers = <Marker>[
+      // Admin-managed Circle/Polygon Zone center labels (so drawn areas appear even without Place pins)
+      for (final zone in widget.zones)
+        if (!placeNamesLower.contains(zone.name.trim().toLowerCase()))
+          Marker(
+            point: LatLng(zone.centerLat, zone.centerLng),
+            width: 150,
+            height: 36,
+            alignment: Alignment.center,
+            child: GestureDetector(
+              onTap: widget.onZoneSelected == null ? null : () => widget.onZoneSelected!(zone),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: FudColors.surface,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: FudColors.primary, width: 1.2),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x1F10201A),
+                      blurRadius: 6,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.map_outlined, size: 14, color: FudColors.primary),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        zone.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: FudColors.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
       // Admin-managed Campus & Off-Campus place pins
       for (final place in widget.places)
         Marker(

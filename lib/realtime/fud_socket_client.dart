@@ -41,6 +41,8 @@ class FudSocketClient {
   final _walletUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
   final _suspendedController = StreamController<String>.broadcast();
   final _catalogUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _realtimeChangedController = StreamController<List<String>>.broadcast();
+  final _bikesChangedController = StreamController<void>.broadcast();
 
   Stream<SocketConnectionStatus> get statusStream => _statusController.stream;
   Stream<Map<String, dynamic>> get tripEventStream => _tripEventController.stream;
@@ -51,6 +53,12 @@ class FudSocketClient {
 
   /// Fires whenever Super Admin adds, edits or removes zones, places or fares.
   Stream<Map<String, dynamic>> get catalogUpdatedStream => _catalogUpdatedController.stream;
+
+  /// Fires whenever backend pushes topic invalidations (`trips`, `bikers`, etc.).
+  Stream<List<String>> get realtimeChangedStream => _realtimeChangedController.stream;
+
+  /// Fires when nearby available bikes move or toggle online/offline.
+  Stream<void> get bikesChangedStream => _bikesChangedController.stream;
 
   bool get isConnected => _socket?.connected == true;
 
@@ -159,6 +167,20 @@ class FudSocketClient {
       _catalogUpdatedController.add(data is Map ? Map<String, dynamic>.from(data) : const {});
     });
 
+    socket.on('realtime:changed', (data) {
+      if (data is Map && data['topics'] is List) {
+        _realtimeChangedController.add(
+          (data['topics'] as List).map((e) => e.toString()).toList(),
+        );
+      } else {
+        _realtimeChangedController.add(const ['*']);
+      }
+    });
+
+    socket.on('bikes:changed', (_) {
+      _bikesChangedController.add(null);
+    });
+
     socket.on('account:suspended', (data) {
       final reason = (data is Map ? data['reason']?.toString() : null) ??
           'Account suspended by FUD Security';
@@ -214,5 +236,7 @@ class FudSocketClient {
     _walletUpdatedController.close();
     _suspendedController.close();
     _catalogUpdatedController.close();
+    _realtimeChangedController.close();
+    _bikesChangedController.close();
   }
 }
