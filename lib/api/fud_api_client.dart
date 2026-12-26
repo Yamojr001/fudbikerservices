@@ -437,10 +437,15 @@ class FudApiClient {
   Future<List<NearbyBikeMarker>> getNearbyBikes({
     required double lat,
     required double lng,
+    VehicleType? vehicleType,
   }) async {
     final res = await _dio.get<Map<String, dynamic>>(
       '/campus/nearby-bikes',
-      queryParameters: {'lat': lat.toStringAsFixed(7), 'lng': lng.toStringAsFixed(7)},
+      queryParameters: {
+        'lat': lat.toStringAsFixed(7),
+        'lng': lng.toStringAsFixed(7),
+        if (vehicleType != null) 'vehicleType': vehicleType.apiValue,
+      },
     );
     final rawList = (res.data?['bikes'] as List<dynamic>?) ?? const [];
     return rawList.map((e) => NearbyBikeMarker.fromJson(e as Map<String, dynamic>)).toList();
@@ -450,6 +455,7 @@ class FudApiClient {
     required double lat,
     required double lng,
     int limit = 5,
+    VehicleType? vehicleType,
   }) async {
     final res = await _dio.get<Map<String, dynamic>>(
       '/campus/candidate-bikers',
@@ -457,6 +463,7 @@ class FudApiClient {
         'lat': lat.toStringAsFixed(7),
         'lng': lng.toStringAsFixed(7),
         'limit': limit,
+        if (vehicleType != null) 'vehicleType': vehicleType.apiValue,
       },
     );
     final rawList = (res.data?['riders'] as List<dynamic>?) ?? const [];

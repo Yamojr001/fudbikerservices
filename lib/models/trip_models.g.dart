@@ -118,6 +118,9 @@ TripModel _$TripModelFromJson(Map<String, dynamic> json) => TripModel(
   bikerNetWalletKobo: (json['bikerNetWalletKobo'] as num).toInt(),
   estMinutes: (json['estMinutes'] as num).toInt(),
   paymentMethod: $enumDecode(_$PaymentMethodEnumMap, json['paymentMethod']),
+  vehicleType:
+      $enumDecodeNullable(_$VehicleTypeEnumMap, json['vehicleType']) ??
+      VehicleType.motorcycle,
   createdAt: DateTime.parse(json['createdAt'] as String),
   pinCode: json['pinCode'] as String?,
   shareToken: json['shareToken'] as String?,
@@ -176,6 +179,7 @@ Map<String, dynamic> _$TripModelToJson(TripModel instance) => <String, dynamic>{
   'bikerNetWalletKobo': instance.bikerNetWalletKobo,
   'estMinutes': instance.estMinutes,
   'paymentMethod': _$PaymentMethodEnumMap[instance.paymentMethod]!,
+  'vehicleType': _$VehicleTypeEnumMap[instance.vehicleType]!,
   'pinCode': instance.pinCode,
   'shareToken': instance.shareToken,
   'student': instance.student,
@@ -211,6 +215,11 @@ const _$PaymentMethodEnumMap = {
   PaymentMethod.cash: 'CASH',
 };
 
+const _$VehicleTypeEnumMap = {
+  VehicleType.motorcycle: 'MOTORCYCLE',
+  VehicleType.tricycle: 'TRICYCLE',
+};
+
 IncomingTripOffer _$IncomingTripOfferFromJson(Map<String, dynamic> json) =>
     IncomingTripOffer(
       tripId: json['tripId'] as String,
@@ -223,6 +232,9 @@ IncomingTripOffer _$IncomingTripOfferFromJson(Map<String, dynamic> json) =>
       appFeeKobo: (json['appFeeKobo'] as num).toInt(),
       bikerNetWalletKobo: (json['bikerNetWalletKobo'] as num).toInt(),
       paymentMethod: $enumDecode(_$PaymentMethodEnumMap, json['paymentMethod']),
+      vehicleType:
+          $enumDecodeNullable(_$VehicleTypeEnumMap, json['vehicleType']) ??
+          VehicleType.motorcycle,
       offerExpiresInSeconds: (json['offerExpiresInSeconds'] as num).toInt(),
     );
 
@@ -238,5 +250,6 @@ Map<String, dynamic> _$IncomingTripOfferToJson(IncomingTripOffer instance) =>
       'appFeeKobo': instance.appFeeKobo,
       'bikerNetWalletKobo': instance.bikerNetWalletKobo,
       'paymentMethod': _$PaymentMethodEnumMap[instance.paymentMethod]!,
+      'vehicleType': _$VehicleTypeEnumMap[instance.vehicleType]!,
       'offerExpiresInSeconds': instance.offerExpiresInSeconds,
     };

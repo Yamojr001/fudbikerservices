@@ -181,6 +181,7 @@ class CandidateRider {
   const CandidateRider({
     required this.bikerId,
     required this.fullName,
+    this.vehicleType = 'MOTORCYCLE',
     required this.plateNumber,
     required this.ratingAvg,
     required this.completedTripsCount,
@@ -198,6 +199,7 @@ class CandidateRider {
 
   final String bikerId;
   final String fullName;
+  final String vehicleType; // 'MOTORCYCLE' or 'TRICYCLE'
   final String plateNumber;
   final String? securityBadgeNo;
   final double ratingAvg;
@@ -217,6 +219,7 @@ class CandidateRider {
   factory CandidateRider.fromJson(Map<String, dynamic> json) => CandidateRider(
         bikerId: json['bikerId'] as String,
         fullName: (json['fullName'] as String?) ?? 'Verified Biker',
+        vehicleType: (json['vehicleType'] as String?) ?? 'MOTORCYCLE',
         plateNumber: (json['plateNumber'] as String?) ?? 'FUD',
         securityBadgeNo: json['securityBadgeNo'] as String?,
         ratingAvg: (json['ratingAvg'] as num?)?.toDouble() ?? 5.0,

@@ -26,6 +26,18 @@ enum PaymentMethod {
   cash,
 }
 
+enum VehicleType {
+  @JsonValue('MOTORCYCLE')
+  motorcycle,
+  @JsonValue('TRICYCLE')
+  tricycle,
+}
+
+extension VehicleTypeX on VehicleType {
+  String get apiValue => this == VehicleType.tricycle ? 'TRICYCLE' : 'MOTORCYCLE';
+  String get label => this == VehicleType.tricycle ? 'Tricycle' : 'Motorcycle';
+}
+
 @JsonSerializable()
 class LiveBikerLocation {
   const LiveBikerLocation({
@@ -142,6 +154,7 @@ class TripModel {
     required this.bikerNetWalletKobo,
     required this.estMinutes,
     required this.paymentMethod,
+    this.vehicleType = VehicleType.motorcycle,
     required this.createdAt,
     this.pinCode,
     this.shareToken,
@@ -177,6 +190,7 @@ class TripModel {
   final int bikerNetWalletKobo;
   final int estMinutes;
   final PaymentMethod paymentMethod;
+  final VehicleType vehicleType;
   final String? pinCode;
   final String? shareToken;
   final TripParticipantStudent? student;
@@ -220,6 +234,7 @@ class IncomingTripOffer {
     required this.appFeeKobo,
     required this.bikerNetWalletKobo,
     required this.paymentMethod,
+    this.vehicleType = VehicleType.motorcycle,
     required this.offerExpiresInSeconds,
   });
 
@@ -233,6 +248,7 @@ class IncomingTripOffer {
   final int appFeeKobo;
   final int bikerNetWalletKobo;
   final PaymentMethod paymentMethod;
+  final VehicleType vehicleType;
   final int offerExpiresInSeconds;
 
   factory IncomingTripOffer.fromJson(Map<String, dynamic> json) =>
