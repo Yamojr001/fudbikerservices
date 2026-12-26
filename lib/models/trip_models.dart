@@ -146,6 +146,7 @@ class TripModel {
     this.pinCode,
     this.shareToken,
     this.student,
+    this.studentName,
     this.biker,
     this.bikerName,
     this.bikerPlate,
@@ -158,6 +159,7 @@ class TripModel {
     this.cancelledAt,
     this.cancelReason,
     this.studentRating,
+    this.bikerRating,
   });
 
   final String id;
@@ -178,6 +180,7 @@ class TripModel {
   final String? pinCode;
   final String? shareToken;
   final TripParticipantStudent? student;
+  final String? studentName;
   final TripParticipantBiker? biker;
   final String? bikerName;
   final String? bikerPlate;
@@ -190,6 +193,7 @@ class TripModel {
   final DateTime? cancelledAt;
   final String? cancelReason;
   final int? studentRating;
+  final int? bikerRating;
   final DateTime createdAt;
 
   bool get isActive =>

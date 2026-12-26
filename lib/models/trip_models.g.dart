@@ -126,6 +126,7 @@ TripModel _$TripModelFromJson(Map<String, dynamic> json) => TripModel(
       : TripParticipantStudent.fromJson(
           json['student'] as Map<String, dynamic>,
         ),
+  studentName: json['studentName'] as String?,
   biker: json['biker'] == null
       ? null
       : TripParticipantBiker.fromJson(json['biker'] as Map<String, dynamic>),
@@ -156,6 +157,7 @@ TripModel _$TripModelFromJson(Map<String, dynamic> json) => TripModel(
       : DateTime.parse(json['cancelledAt'] as String),
   cancelReason: json['cancelReason'] as String?,
   studentRating: (json['studentRating'] as num?)?.toInt(),
+  bikerRating: (json['bikerRating'] as num?)?.toInt(),
 );
 
 Map<String, dynamic> _$TripModelToJson(TripModel instance) => <String, dynamic>{
@@ -177,6 +179,7 @@ Map<String, dynamic> _$TripModelToJson(TripModel instance) => <String, dynamic>{
   'pinCode': instance.pinCode,
   'shareToken': instance.shareToken,
   'student': instance.student,
+  'studentName': instance.studentName,
   'biker': instance.biker,
   'bikerName': instance.bikerName,
   'bikerPlate': instance.bikerPlate,
@@ -189,6 +192,7 @@ Map<String, dynamic> _$TripModelToJson(TripModel instance) => <String, dynamic>{
   'cancelledAt': instance.cancelledAt?.toIso8601String(),
   'cancelReason': instance.cancelReason,
   'studentRating': instance.studentRating,
+  'bikerRating': instance.bikerRating,
   'createdAt': instance.createdAt.toIso8601String(),
 };
 
