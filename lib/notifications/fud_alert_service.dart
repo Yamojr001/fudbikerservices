@@ -20,6 +20,7 @@ class FudAlertService {
   final FlutterSecureStorage _storage;
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   AudioPlayer? _player;
+  Uint8List? _ringtoneBytes;
   bool _initialized = false;
   bool _soundEnabled = true;
   bool _soundPrefLoaded = false;
@@ -53,29 +54,39 @@ class FudAlertService {
     } catch (_) {}
   }
 
-  AudioPlayer _ensurePlayer() {
+  Future<AudioPlayer> _ensurePlayer() async {
     if (_player != null) return _player!;
     final p = AudioPlayer();
-    p.audioCache = AudioCache(prefix: 'packages/fud_core/assets/');
-    unawaited(
-      p.setAudioContext(
-        AudioContext(
-          iOS: AudioContextIOS(
-            category: AVAudioSessionCategory.playback,
-            options: const {AVAudioSessionOptions.mixWithOthers},
-          ),
-          android: const AudioContextAndroid(
-            isSpeakerphoneOn: false,
-            stayAwake: true,
-            contentType: AndroidContentType.sonification,
-            usageType: AndroidUsageType.alarm,
-            audioFocus: AndroidAudioFocus.gainTransientMayDuck,
-          ),
+    await p.setAudioContext(
+      AudioContext(
+        iOS: AudioContextIOS(
+          category: AVAudioSessionCategory.playback,
+          options: const {AVAudioSessionOptions.mixWithOthers},
         ),
-      ).catchError((_) {}),
+        android: const AudioContextAndroid(
+          isSpeakerphoneOn: false,
+          stayAwake: true,
+          contentType: AndroidContentType.music,
+          usageType: AndroidUsageType.media,
+          audioFocus: AndroidAudioFocus.none,
+        ),
+      ),
     );
     _player = p;
     return p;
+  }
+
+  Future<Source> _loadRingtoneSource() async {
+    if (_ringtoneBytes != null) {
+      return BytesSource(_ringtoneBytes!, mimeType: 'audio/wav');
+    }
+    try {
+      final data = await rootBundle.load('packages/fud_core/assets/sounds/fud_ringtone.wav');
+      _ringtoneBytes = data.buffer.asUint8List();
+      return BytesSource(_ringtoneBytes!, mimeType: 'audio/wav');
+    } catch (_) {
+      return AssetSource('sounds/fud_ringtone.wav');
+    }
   }
 
   Future<void> ensureInitialized() async {
@@ -139,11 +150,12 @@ class FudAlertService {
 
     if (_soundEnabled) {
       try {
-        final player = _ensurePlayer();
+        final player = await _ensurePlayer();
+        final source = await _loadRingtoneSource();
         await player.stop();
         await player.setReleaseMode(ReleaseMode.loop);
         await player.setVolume(1.0);
-        await player.play(AssetSource('sounds/fud_ringtone.wav'));
+        await player.play(source);
         _autoStopTimer = Timer(
           looping ? autoStopAfter : const Duration(milliseconds: 4200),
           () {
@@ -204,11 +216,12 @@ class FudAlertService {
     if (!_soundEnabled) return;
     _autoStopTimer?.cancel();
     try {
-      final player = _ensurePlayer();
+      final player = await _ensurePlayer();
+      final source = await _loadRingtoneSource();
       await player.stop();
       await player.setReleaseMode(ReleaseMode.stop);
       await player.setVolume(1.0);
-      await player.play(AssetSource('sounds/fud_ringtone.wav'));
+      await player.play(source);
     } catch (e) {
       debugPrint('[FudAlertService] Test ringtone skipped: $e');
     }
