@@ -4,9 +4,9 @@ import '../theme/fud_theme.dart';
 import '../theme/fud_typography.dart';
 import 'fud_bike_loader.dart';
 
-/// Branded full-screen FUD Bike splash featuring the iconic Federal University Dutse Main Gate,
-/// the official FUD BIKE logo in the upper sky area, and the animated bike loader on the road below.
-class FudSplashScreen extends StatelessWidget {
+/// Branded animated full-screen FUD Bike splash featuring the iconic Federal University Dutse
+/// Main Gate, smooth logo entrance in the upper sky, and the animated bike loader on the road below.
+class FudSplashScreen extends StatefulWidget {
   const FudSplashScreen({
     super.key,
     required this.roleLabel,
@@ -15,6 +15,46 @@ class FudSplashScreen extends StatelessWidget {
 
   final String roleLabel;
   final String? statusMessage;
+
+  @override
+  State<FudSplashScreen> createState() => _FudSplashScreenState();
+}
+
+class _FudSplashScreenState extends State<FudSplashScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _entranceController;
+  late final Animation<double> _fadeAnim;
+  late final Animation<double> _scaleAnim;
+  late final Animation<Offset> _slideAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 750),
+    )..forward();
+
+    _fadeAnim = CurvedAnimation(
+      parent: _entranceController,
+      curve: Curves.easeOut,
+    );
+    _scaleAnim = Tween<double>(begin: 0.88, end: 1.0).animate(
+      CurvedAnimation(parent: _entranceController, curve: Curves.easeOutBack),
+    );
+    _slideAnim = Tween<Offset>(
+      begin: const Offset(0, 0.08),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(parent: _entranceController, curve: Curves.easeOutCubic),
+    );
+  }
+
+  @override
+  void dispose() {
+    _entranceController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,74 +93,88 @@ class FudSplashScreen extends StatelessWidget {
               child: Column(
                 children: [
                   const Spacer(flex: 2),
-                  // Official FUD BIKE logo positioned cleanly in the upper sky above the FUD Gate
-                  Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        width: 1.5,
-                      ),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x55000000),
-                          blurRadius: 18,
-                          offset: Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
-                      child: Image.asset(
-                        'assets/images/fud_logo.png',
-                        package: 'fud_core',
-                        width: 108,
-                        height: 108,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => Container(
-                          width: 88,
-                          height: 88,
-                          color: FudColors.accent,
-                          child: const Icon(
-                            Icons.two_wheeler,
-                            size: 44,
-                            color: FudColors.onAccent,
+                  // Animated FUD BIKE logo & title entrance in the upper sky above the FUD Gate
+                  FadeTransition(
+                    opacity: _fadeAnim,
+                    child: SlideTransition(
+                      position: _slideAnim,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ScaleTransition(
+                            scale: _scaleAnim,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  width: 1.5,
+                                ),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x55000000),
+                                    blurRadius: 18,
+                                    offset: Offset(0, 8),
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(22),
+                                child: Image.asset(
+                                  'assets/images/fud_logo.png',
+                                  package: 'fud_core',
+                                  width: 108,
+                                  height: 108,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => Container(
+                                    width: 88,
+                                    height: 88,
+                                    color: FudColors.accent,
+                                    child: const Icon(
+                                      Icons.two_wheeler,
+                                      size: 44,
+                                      color: FudColors.onAccent,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'FUD BIKE',
+                            style: FudTypography.headlineMd(color: Colors.white),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xCC0F4D2A),
+                              borderRadius: BorderRadius.circular(FudTheme.radiusSm),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+                            ),
+                            child: Text(
+                              widget.roleLabel,
+                              style: FudTypography.labelSm(color: FudColors.primaryContainer),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'FUD BIKE',
-                    style: FudTypography.headlineMd(color: Colors.white),
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xCC0F4D2A),
-                      borderRadius: BorderRadius.circular(FudTheme.radiusSm),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-                    ),
-                    child: Text(
-                      roleLabel,
-                      style: FudTypography.labelSm(color: FudColors.primaryContainer),
                     ),
                   ),
                   const Spacer(flex: 5),
                   // Animated bike gliding smoothly along the bottom road area
                   const FudBikeLoader(
-                    width: 124,
-                    height: 52,
+                    width: 132,
+                    height: 54,
                     bikeColor: Colors.white,
                     accentColor: FudColors.accent,
-                    trackColor: Color(0xAA4ADE80),
+                    trackColor: Color(0xCC4ADE80),
                   ),
-                  if (statusMessage != null) ...[
+                  if (widget.statusMessage != null) ...[
                     const SizedBox(height: 8),
                     Text(
-                      statusMessage!,
+                      widget.statusMessage!,
                       style: FudTypography.bodySm(
                         color: Colors.white.withValues(alpha: 0.88),
                       ),
