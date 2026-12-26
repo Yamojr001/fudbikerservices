@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// Plays a real embedded ringtone WAV asset via `audioplayers` + high-priority OS notifications
 /// (both foreground AND background) with a user-controllable Sound On/Off setting.
@@ -20,7 +22,7 @@ class FudAlertService {
   final FlutterSecureStorage _storage;
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   AudioPlayer? _player;
-  Uint8List? _ringtoneBytes;
+  String? _cachedRingtonePath;
   bool _initialized = false;
   bool _soundEnabled = true;
   bool _soundPrefLoaded = false;
@@ -66,8 +68,8 @@ class FudAlertService {
         android: const AudioContextAndroid(
           isSpeakerphoneOn: false,
           stayAwake: true,
-          contentType: AndroidContentType.music,
-          usageType: AndroidUsageType.media,
+          contentType: AndroidContentType.sonification,
+          usageType: AndroidUsageType.notificationRingtone,
           audioFocus: AndroidAudioFocus.none,
         ),
       ),
@@ -77,13 +79,24 @@ class FudAlertService {
   }
 
   Future<Source> _loadRingtoneSource() async {
-    if (_ringtoneBytes != null) {
-      return BytesSource(_ringtoneBytes!, mimeType: 'audio/wav');
+    if (!kIsWeb && _cachedRingtonePath != null && await File(_cachedRingtonePath!).exists()) {
+      return DeviceFileSource(_cachedRingtonePath!, mimeType: 'audio/wav');
     }
     try {
       final data = await rootBundle.load('packages/fud_core/assets/sounds/fud_ringtone.wav');
-      _ringtoneBytes = data.buffer.asUint8List();
-      return BytesSource(_ringtoneBytes!, mimeType: 'audio/wav');
+      final bytes = data.buffer.asUint8List();
+      if (!kIsWeb) {
+        try {
+          final dir = await getTemporaryDirectory();
+          final file = File('${dir.path}/fud_bike_ringtone_v1.wav');
+          await file.writeAsBytes(bytes, flush: true);
+          _cachedRingtonePath = file.path;
+          return DeviceFileSource(file.path, mimeType: 'audio/wav');
+        } catch (_) {
+          // Fall back to in-memory BytesSource if temp dir is unavailable
+        }
+      }
+      return BytesSource(bytes, mimeType: 'audio/wav');
     } catch (_) {
       return AssetSource('sounds/fud_ringtone.wav');
     }
