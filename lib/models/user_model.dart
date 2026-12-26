@@ -7,6 +7,8 @@ enum UserRole {
   student,
   @JsonValue('BIKER')
   biker,
+  @JsonValue('GATE_SECURITY')
+  gateSecurity,
   @JsonValue('SECURITY')
   security,
   @JsonValue('SUPER_ADMIN')

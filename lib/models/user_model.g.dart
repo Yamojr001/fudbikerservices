@@ -41,6 +41,7 @@ Map<String, dynamic> _$FudUserToJson(FudUser instance) => <String, dynamic>{
 const _$UserRoleEnumMap = {
   UserRole.student: 'STUDENT',
   UserRole.biker: 'BIKER',
+  UserRole.gateSecurity: 'GATE_SECURITY',
   UserRole.security: 'SECURITY',
   UserRole.superAdmin: 'SUPER_ADMIN',
 };

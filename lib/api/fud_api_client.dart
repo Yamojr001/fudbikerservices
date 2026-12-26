@@ -210,10 +210,15 @@ class FudApiClient {
   Future<int> requestEmailOtp({
     required String email,
     required String deviceId,
+    String? intendedRole,
   }) async {
     final res = await _dio.post<Map<String, dynamic>>(
       '/auth/email/otp/request',
-      data: {'email': email, 'deviceId': deviceId},
+      data: {
+        'email': email,
+        'deviceId': deviceId,
+        'intendedRole': ?intendedRole,
+      },
     );
     return (res.data?['resendAfterSeconds'] as num?)?.toInt() ?? 60;
   }
