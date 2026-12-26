@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/wallet_models.dart';
 import '../providers/core_providers.dart';
@@ -8,6 +7,7 @@ import '../theme/fud_colors.dart';
 import '../theme/fud_theme.dart';
 import '../theme/fud_typography.dart';
 import '../theme/fud_widgets.dart';
+import 'fud_trip_receipt_sheet.dart';
 
 enum _TxnFilter {
   all('All', null, null),
@@ -92,68 +92,17 @@ class _FudTransactionsScreenState extends ConsumerState<FudTransactionsScreen> {
   }
 
   void _showReceipt(WalletTransaction tx) {
-    final isCredit = tx.amountKobo >= 0;
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: FudColors.surface,
+      isScrollControlled: true,
+      backgroundColor: FudColors.background,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(FudTheme.radiusMd)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Transaction Receipt', style: FudTypography.headlineSm()),
-                FudStatusBadge(
-                  label: isCredit ? 'CREDIT' : 'DEBIT',
-                  tone: isCredit ? FudBadgeTone.success : FudBadgeTone.warning,
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Center(
-              child: NairaText(
-                kobo: tx.amountKobo,
-                showSign: true,
-                style: FudTypography.displayMobile(
-                  color: isCredit ? FudColors.primary : FudColors.onSurface,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            _ReceiptRow(label: 'Description', value: tx.description ?? _formatType(tx.type)),
-            _ReceiptRow(label: 'Category', value: _formatType(tx.type)),
-            _ReceiptRow(
-              label: 'Date & Time',
-              value: tx.createdAt.toLocal().toString().substring(0, 19),
-            ),
-            _ReceiptRow(label: 'Reference', value: tx.reference, monospace: true),
-            if (tx.tripId != null)
-              _ReceiptRow(label: 'Trip ID', value: tx.tripId!, monospace: true),
-            const SizedBox(height: 14),
-            OutlinedButton.icon(
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                await Clipboard.setData(ClipboardData(text: tx.reference));
-                if (ctx.mounted) {
-                  Navigator.of(ctx).pop();
-                }
-                if (mounted) {
-                  messenger.showSnackBar(
-                    const SnackBar(content: Text('Transaction reference copied.')),
-                  );
-                }
-              },
-              icon: const Icon(Icons.copy, size: 16),
-              label: const Text('Copy Reference'),
-            ),
-          ],
-        ),
+      builder: (_) => FudWalletReceiptSheet(
+        transaction: tx,
+        categoryLabel: _formatType(tx.type),
+        isBiker: widget.isBiker,
       ),
     );
   }
@@ -380,43 +329,6 @@ class _SummaryCell extends StatelessWidget {
               kobo: kobo,
               showSign: showSign,
               style: FudTypography.labelLg(color: color),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReceiptRow extends StatelessWidget {
-  const _ReceiptRow({
-    required this.label,
-    required this.value,
-    this.monospace = false,
-  });
-
-  final String label;
-  final String value;
-  final bool monospace;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 100,
-            child: Text(label, style: FudTypography.bodySm()),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: monospace
-                  ? FudTypography.labelSm().copyWith(fontFamily: 'monospace')
-                  : FudTypography.labelMd(),
             ),
           ),
         ],

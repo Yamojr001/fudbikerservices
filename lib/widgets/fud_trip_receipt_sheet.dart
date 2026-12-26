@@ -568,3 +568,413 @@ class _DashedReceiptDivider extends StatelessWidget {
     );
   }
 }
+
+/// Bank / Fintech-style full transaction receipt for Wallet / Ledger entries
+/// (Top-Ups, Ride Payments, Biker Payouts, App Fees) with PNG Download & Share.
+class FudWalletReceiptSheet extends StatefulWidget {
+  const FudWalletReceiptSheet({
+    super.key,
+    required this.transaction,
+    required this.categoryLabel,
+    this.isBiker = false,
+  });
+
+  final WalletTransaction transaction;
+  final String categoryLabel;
+  final bool isBiker;
+
+  @override
+  State<FudWalletReceiptSheet> createState() => _FudWalletReceiptSheetState();
+}
+
+class _FudWalletReceiptSheetState extends State<FudWalletReceiptSheet> {
+  final GlobalKey _receiptCardKey = GlobalKey();
+  bool _exporting = false;
+
+  WalletTransaction get tx => widget.transaction;
+
+  String _formatDateTime(DateTime dt) {
+    final local = dt.toLocal();
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final hour12 = local.hour == 0 ? 12 : (local.hour > 12 ? local.hour - 12 : local.hour);
+    final amPm = local.hour >= 12 ? 'PM' : 'AM';
+    final min = local.minute.toString().padLeft(2, '0');
+    return '${local.day.toString().padLeft(2, '0')} ${months[local.month - 1]} ${local.year} · $hour12:$min $amPm';
+  }
+
+  String _formatBankNaira(int kobo, {bool showSign = false}) {
+    final isNeg = kobo < 0;
+    final abs = kobo.abs();
+    final naira = abs ~/ 100;
+    final rem = (abs % 100).toString().padLeft(2, '0');
+    final nairaStr = naira.toString().replaceAllMapped(
+          RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+          (m) => '${m[1]},',
+        );
+    final sign = isNeg ? '-' : (showSign && kobo > 0 ? '+' : '');
+    return '$sign₦$nairaStr.$rem';
+  }
+
+  String get _safeFileRef {
+    final cleaned = tx.reference.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
+    return cleaned.isEmpty ? 'TXN' : cleaned;
+  }
+
+  String _plainTextReceipt() {
+    final isCredit = tx.amountKobo >= 0;
+    return [
+      'FUD BIKE — OFFICIAL TRANSACTION RECEIPT',
+      'Federal University Dutse',
+      '---------------------------------------',
+      'Type: ${isCredit ? 'CREDIT' : 'DEBIT'} (${widget.categoryLabel})',
+      'Amount: ${_formatBankNaira(tx.amountKobo, showSign: true)}',
+      'Reference: ${tx.reference}',
+      'Date: ${_formatDateTime(tx.createdAt)}',
+      'Description: ${tx.description ?? widget.categoryLabel}',
+      if (tx.tripId != null) 'Trip ID: ${tx.tripId}',
+      'Account: ${widget.isBiker ? 'Biker Fee & Earnings Wallet' : 'Student Campus Wallet'}',
+      'Status: SETTLED',
+    ].join('\n');
+  }
+
+  Future<Uint8List?> _captureReceiptPng() async {
+    final boundary =
+        _receiptCardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null) return null;
+    final image = await boundary.toImage(pixelRatio: 3.0);
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    return byteData?.buffer.asUint8List();
+  }
+
+  Future<void> _shareReceiptImage() async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final pngBytes = await _captureReceiptPng();
+      if (pngBytes == null || kIsWeb) {
+        await Share.share(_plainTextReceipt(), subject: 'FUD BIKE Receipt ${tx.reference}');
+        return;
+      }
+      final dir = await getTemporaryDirectory();
+      final fileName = 'FUD_BIKE_Txn_$_safeFileRef.png';
+      final file = File('${dir.path}/$fileName');
+      await file.writeAsBytes(pngBytes, flush: true);
+      await Share.shareXFiles(
+        [XFile(file.path, mimeType: 'image/png', name: fileName)],
+        text: 'FUD BIKE Transaction Receipt — ${tx.reference}',
+        subject: 'FUD BIKE Receipt ${tx.reference}',
+      );
+    } catch (_) {
+      await Clipboard.setData(ClipboardData(text: _plainTextReceipt()));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Transaction receipt copied to clipboard.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _downloadReceiptImage() async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final pngBytes = await _captureReceiptPng();
+      if (pngBytes == null || kIsWeb) {
+        await Clipboard.setData(ClipboardData(text: _plainTextReceipt()));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Transaction receipt copied to clipboard.')),
+          );
+        }
+        return;
+      }
+
+      Directory? targetDir;
+      if (Platform.isAndroid) {
+        final downloads = Directory('/storage/emulated/0/Download');
+        if (await downloads.exists()) {
+          targetDir = downloads;
+        } else {
+          targetDir = await getExternalStorageDirectory();
+        }
+      }
+      targetDir ??= await getApplicationDocumentsDirectory();
+
+      final fileName = 'FUD_BIKE_Txn_$_safeFileRef.png';
+      final savedFile = File('${targetDir.path}/$fileName');
+      try {
+        await savedFile.writeAsBytes(pngBytes, flush: true);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Receipt saved as $fileName')),
+          );
+        }
+      } catch (_) {
+        final tempDir = await getTemporaryDirectory();
+        final tempFile = File('${tempDir.path}/$fileName');
+        await tempFile.writeAsBytes(pngBytes, flush: true);
+        await Share.shareXFiles(
+          [XFile(tempFile.path, mimeType: 'image/png', name: fileName)],
+          text: 'FUD BIKE Transaction Receipt — ${tx.reference}',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isCredit = tx.amountKobo >= 0;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: FudColors.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            RepaintBoundary(
+              key: _receiptCardKey,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: FudColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: FudColors.outlineVariant),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x14000000),
+                      blurRadius: 16,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      color: const Color(0xFF083A18),
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                      child: Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.asset(
+                              'assets/images/fud_logo.png',
+                              package: 'fud_core',
+                              width: 38,
+                              height: 38,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Container(
+                                width: 38,
+                                height: 38,
+                                color: FudColors.accent,
+                                child: const Icon(
+                                  Icons.account_balance_wallet,
+                                  size: 20,
+                                  color: FudColors.onAccent,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'FUD BIKE',
+                                  style: FudTypography.titleMd(color: Colors.white),
+                                ),
+                                Text(
+                                  'Official Transaction Receipt',
+                                  style: FudTypography.bodySm(
+                                    color: Colors.white.withValues(alpha: 0.78),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: isCredit ? const Color(0xFF16A34A) : FudColors.accent,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              isCredit ? 'CREDIT' : 'DEBIT',
+                              style: FudTypography.labelSm(
+                                color: isCredit ? Colors.white : FudColors.onAccent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                      child: Column(
+                        children: [
+                          Text(
+                            widget.categoryLabel.toUpperCase(),
+                            style: FudTypography.labelSm(color: FudColors.onSurfaceVariant),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _formatBankNaira(tx.amountKobo, showSign: true),
+                            style: FudTypography.headlineMd(
+                              color: isCredit ? FudColors.primary : FudColors.onSurface,
+                            ).copyWith(fontSize: 30),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: FudColors.background,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: FudColors.outlineVariant),
+                            ),
+                            child: Text(
+                              'Settled • Double-Entry Ledger',
+                              style: FudTypography.labelSm(color: FudColors.primary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16),
+                      child: _DashedReceiptDivider(),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        children: [
+                          _BankRow(
+                            label: 'Reference',
+                            value: tx.reference,
+                            copyable: true,
+                          ),
+                          _BankRow(
+                            label: 'Date & Time',
+                            value: _formatDateTime(tx.createdAt),
+                          ),
+                          _BankRow(
+                            label: 'Account',
+                            value: widget.isBiker
+                                ? 'Biker Fee & Earnings Wallet'
+                                : 'Student Campus Wallet',
+                          ),
+                          _BankRow(
+                            label: 'Category',
+                            value: widget.categoryLabel,
+                          ),
+                          _BankRow(
+                            label: 'Narration',
+                            value: tx.description ?? widget.categoryLabel,
+                          ),
+                          if (tx.tripId != null)
+                            _BankRow(
+                              label: 'Trip ID',
+                              value: tx.tripId!,
+                              copyable: true,
+                            ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 10),
+                            child: _DashedReceiptDivider(),
+                          ),
+                          _BankRow(
+                            label: isCredit ? 'Amount Credited' : 'Amount Debited',
+                            value: _formatBankNaira(tx.amountKobo.abs()),
+                            bold: true,
+                            valueColor: isCredit ? FudColors.primary : FudColors.onSurface,
+                          ),
+                          const _BankRow(
+                            label: 'Transaction Status',
+                            value: 'SUCCESSFUL',
+                            valueColor: FudColors.success,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      color: FudColors.background,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.verified_user_outlined,
+                            size: 14,
+                            color: FudColors.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Federal University Dutse • Verified Campus Ledger',
+                            style: FudTypography.bodySm(color: FudColors.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _exporting ? null : _downloadReceiptImage,
+                    icon: const Icon(Icons.download_rounded, size: 17),
+                    label: const Text('Download'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _exporting ? null : _shareReceiptImage,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: FudColors.primary,
+                      foregroundColor: FudColors.onPrimary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(FudTheme.radiusMd),
+                      ),
+                    ),
+                    icon: const Icon(Icons.share_rounded, size: 17),
+                    label: Text(_exporting ? 'Preparing...' : 'Share Receipt'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(
+                'Close',
+                style: FudTypography.labelSm(color: FudColors.onSurfaceVariant),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
