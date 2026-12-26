@@ -43,6 +43,7 @@ class FudSocketClient {
   final _catalogUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
   final _realtimeChangedController = StreamController<List<String>>.broadcast();
   final _bikesChangedController = StreamController<void>.broadcast();
+  final _bikerReminderController = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<SocketConnectionStatus> get statusStream => _statusController.stream;
   Stream<Map<String, dynamic>> get tripEventStream => _tripEventController.stream;
@@ -59,6 +60,9 @@ class FudSocketClient {
 
   /// Fires when nearby available bikes move or toggle online/offline.
   Stream<void> get bikesChangedStream => _bikesChangedController.stream;
+
+  /// Fires when a passenger taps "Remind Biker" on an assigned/arrived trip.
+  Stream<Map<String, dynamic>> get bikerReminderStream => _bikerReminderController.stream;
 
   bool get isConnected => _socket?.connected == true;
 
@@ -181,6 +185,12 @@ class FudSocketClient {
       _bikesChangedController.add(null);
     });
 
+    socket.on('trip:biker_reminder', (data) {
+      if (data is Map) {
+        _bikerReminderController.add(Map<String, dynamic>.from(data));
+      }
+    });
+
     socket.on('account:suspended', (data) {
       final reason = (data is Map ? data['reason']?.toString() : null) ??
           'Account suspended by FUD Security';
@@ -238,5 +248,6 @@ class FudSocketClient {
     _catalogUpdatedController.close();
     _realtimeChangedController.close();
     _bikesChangedController.close();
+    _bikerReminderController.close();
   }
 }
